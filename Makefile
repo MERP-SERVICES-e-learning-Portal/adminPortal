@@ -1,33 +1,52 @@
-.PHONY: install dev build preview typecheck test check docker-dev docker-prod docker-down clean
+.PHONY: help install dev build preview typecheck test check docker-dev docker-prod docker-build docker-down k8s-render k8s-apply k8s-status clean
 
-install:
+IMAGE_NAME ?= ghcr.io/samabim-1/merp-admin-portal
+IMAGE_TAG  ?= latest
+K8S_DIR    ?= k8s/base
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+install: ## Install exact dependencies from lockfile
 	npm ci
 
-dev:
+dev: ## Start local Vite dev server
 	npm run dev
 
-build:
+build: ## Build production bundle
 	npm run build
 
-preview:
+preview: ## Preview production bundle locally
 	npm run preview
 
-typecheck:
+typecheck: ## Run TypeScript type checking
 	npm run typecheck
 
-test:
+test: ## Run unit test suite
 	npm test
 
-check: test typecheck build
+check: test typecheck build ## Run all quality checks (test, typecheck, build)
 
-docker-dev:
+docker-dev: ## Start containerized dev environment with HMR
 	docker compose --profile dev up --build
 
-docker-prod:
+docker-build: ## Build production non-root Docker image
+	docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .
+
+docker-prod: ## Start production container locally on :8080
 	docker compose --profile prod up --build -d
 
-docker-down:
+docker-down: ## Stop all compose containers
 	docker compose --profile dev --profile prod down
 
-clean:
-	rm -rf dist tsconfig.tsbuildinfo
+k8s-render: ## Render Kustomize manifests for inspection
+	kubectl kustomize $(K8S_DIR)
+
+k8s-apply: ## Apply Kubernetes manifests to active cluster
+	kubectl apply -k $(K8S_DIR)
+
+k8s-status: ## Check deployment, pods, and HPA status
+	kubectl -n merp-admin get deploy,pods,svc,ingress,hpa
+
+clean: ## Remove build artifacts and caches
+	rm -rf dist tsconfig.tsbuildinfo .vite

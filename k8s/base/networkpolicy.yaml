@@ -1,0 +1,15 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: merp-admin-web-ingress
+  namespace: merp-admin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: merp-admin-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
