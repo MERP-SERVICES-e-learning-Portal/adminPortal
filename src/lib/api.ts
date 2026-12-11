@@ -1,4 +1,7 @@
-import type { ApiResult, CourseStatus, LiveClass, Settings, User } from '@/store/types';
+import type {
+  ApiResult, CompanyPartner, CompanyStatus, CourseStatus, EmailAudience,
+  EmailCampaign, EmailCampaignCategory, LiveClass, OnboardingInvite, OnboardingKind, Settings, User,
+} from '@/store/types';
 import type { Course } from '@/data/courses';
 
 export type LoginStepResult =
@@ -53,6 +56,37 @@ export interface AdminApi {
   revokeCertificate(id: string): void;
   reinstateCertificate(id: string): void;
   issueCertificate(userId: string, courseId: string): void;
+
+  // Companies & Onboarding
+  generateOnboardingLink(input: { kind: OnboardingKind; label: string; expiresInDays?: number }): OnboardingInvite;
+  submitCompanyOnboarding(input: {
+    kind: OnboardingKind;
+    name: string;
+    industry: string;
+    registrationId?: string;
+    contactName: string;
+    contactRole: string;
+    email: string;
+    phone: string;
+    seatsRequested: number;
+    courseIds: string[];
+    preferredCohort: string;
+    notes?: string;
+    inviteToken?: string;
+    consentAccepted: boolean;
+  }): ApiResult<CompanyPartner>;
+  updateCompanyStatus(companyId: string, status: CompanyStatus): void;
+
+  // Email & Communications Portal
+  sendEmailCampaign(input: {
+    category: EmailCampaignCategory;
+    audience: EmailAudience;
+    audienceLabel: string;
+    recipientEmails: string[];
+    subject: string;
+    greeting: string;
+    body: string;
+  }): ApiResult<EmailCampaign>;
 
   // Settings & notifications
   updateSettings(patch: Partial<Settings>): void;

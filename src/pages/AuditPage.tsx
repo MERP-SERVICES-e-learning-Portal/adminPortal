@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Award, BookOpen, ClipboardCheck, CreditCard, Download, ScrollText,
+  Award, BookOpen, Building2, ClipboardCheck, CreditCard, Download, Mail, ScrollText,
   Settings as SettingsIcon, UserCog, Video,
 } from 'lucide-react';
 import {
@@ -23,6 +23,8 @@ const GROUP_ICON: Record<ActivityGroup, { icon: typeof Award; accent: Accent }> 
   certificates: { icon: Award, accent: 'yellow' },
   live: { icon: Video, accent: 'violet' },
   settings: { icon: SettingsIcon, accent: 'green' },
+  companies: { icon: Building2, accent: 'brand' },
+  communications: { icon: Mail, accent: 'blue' },
 };
 
 const GROUPS: { value: AuditGroup; label: string }[] = [

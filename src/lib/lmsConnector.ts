@@ -5,7 +5,10 @@ export type LmsSyncEventType =
   | 'curriculum.published'
   | 'submission.reviewed'
   | 'learner.followup_sent'
-  | 'notice.broadcast';
+  | 'notice.broadcast'
+  | 'company.onboarded'
+  | 'company.status_changed'
+  | 'email.campaign_sent';
 
 export type LmsSyncEvent<TPayload = Record<string, unknown>> = {
   id: string;
