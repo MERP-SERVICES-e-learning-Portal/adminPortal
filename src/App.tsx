@@ -21,6 +21,9 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 const AuditPage = lazy(() => import('@/pages/AuditPage'));
 const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'));
+const CompaniesPage = lazy(() => import('@/pages/CompaniesPage'));
+const EmailPortalPage = lazy(() => import('@/pages/EmailPortalPage'));
+const OnboardingFormPage = lazy(() => import('@/pages/OnboardingFormPage'));
 
 function withSuspense(node: JSX.Element) {
   return (
@@ -46,6 +49,8 @@ const router = createBrowserRouter([
       { path: '/login', element: <Login /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       { path: '/reset-password', element: <ResetPassword /> },
+      { path: '/onboard', element: withSuspense(<OnboardingFormPage />) },
+      { path: '/onboard/:token', element: withSuspense(<OnboardingFormPage />) },
       {
         path: '/',
         element: <RequireAdmin><AdminShell /></RequireAdmin>,
@@ -62,6 +67,8 @@ const router = createBrowserRouter([
           { path: 'certificates', element: withSuspense(<CertificatesPage />) },
           { path: 'payments', element: withSuspense(<PaymentsPage />) },
           { path: 'reports', element: withSuspense(<ReportsPage />) },
+          { path: 'companies', element: withSuspense(<CompaniesPage />) },
+          { path: 'email-portal', element: withSuspense(<EmailPortalPage />) },
           { path: 'settings', element: withSuspense(<SettingsPage />) },
           { path: 'profile', element: withSuspense(<ProfilePage />) },
           { path: 'audit', element: withSuspense(<AuditPage />) },

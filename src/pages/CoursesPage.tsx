@@ -203,7 +203,7 @@ export function CourseEditor() {
   const toast = useToast();
   const navigate = useNavigate();
   const isNew = courseId === 'new';
-  const original = useMemo(() => A.state.courses.find((c) => c.id === courseId), [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const original = useMemo(() => A.state.courses.find((x) => x.id === courseId || x.slug === courseId), [A.state.courses, courseId]);
   const [c, setC] = useState<Course>(() => (original ? JSON.parse(JSON.stringify(original)) : blankCourse()));
   const [autoSlug, setAutoSlug] = useState(() => isNew || !original?.slug || original.slug === slugify(original.title));
   const [editorParams] = useSearchParams();
@@ -218,8 +218,6 @@ export function CourseEditor() {
   const [learnerFilter, setLearnerFilter] = useState<'all' | 'pending' | 'stalled' | 'on_track' | 'completed'>('all');
   const [learnerQuery, setLearnerQuery] = useState('');
   const [learnerPage, setLearnerPage] = useState(1);
-
-  if (!isNew && !original) return <AdminPage title="Course not found"><EmptyState title="Course not found" action={<Button to="/courses">Back to courses</Button>} /></AdminPage>;
 
   const set = <K extends keyof Course>(k: K, v: Course[K]) => {
     setC((x) => {
@@ -345,6 +343,14 @@ export function CourseEditor() {
       return true;
     });
   }, [cohortRows, learnerFilter, learnerQuery]);
+
+  if (!isNew && !original) {
+    return (
+      <AdminPage title="Course not found">
+        <EmptyState title="Course not found" action={<Button to="/courses">Back to courses</Button>} />
+      </AdminPage>
+    );
+  }
 
   const PAGE_SIZE = 10;
   const totalPages = Math.max(1, Math.ceil(filteredCohort.length / PAGE_SIZE));

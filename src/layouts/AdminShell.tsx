@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BarChart3, Bell, BookOpen, ChevronRight, ClipboardCheck, CreditCard,
-  LayoutDashboard, LogOut, Menu as MenuIcon, ScrollText, Settings, User as UserIcon, Users, Video, X,
+  Award, BarChart3, Bell, BookOpen, Building2, ChevronRight, ClipboardCheck, CreditCard,
+  LayoutDashboard, LogOut, Mail, Menu as MenuIcon, ScrollText, Settings, User as UserIcon, Users, Video, X,
 } from 'lucide-react';
 import {
   AdminFooter, AppShell, Avatar, Badge, IconButton, Logo, Menu, NavItem, NavSection,
@@ -25,6 +25,8 @@ export const ADMIN_NAV = [
   { to: '/certificates', icon: Award, label: 'Certificates' },
   { to: '/payments', icon: CreditCard, label: 'Payments' },
   { to: '/reports', icon: BarChart3, label: 'Reports & Analytics' },
+  { to: '/companies', icon: Building2, label: 'Companies' },
+  { to: '/email-portal', icon: Mail, label: 'Email Portal' },
   { to: '/settings', icon: Settings, label: 'Settings' },
   { to: '/audit', icon: ScrollText, label: 'Audit log' },
 ];
@@ -32,7 +34,14 @@ export const ADMIN_NAV = [
 export function useAdminNav() {
   const { state } = useStore();
   const pending = Object.values(state.tasks).filter((t) => t.status === 'submitted' || t.status === 'under_review').length;
-  return ADMIN_NAV.map((n) => (n.to === '/assignments' ? { ...n, badge: pending } : n));
+  const pendingCompanies = (state.companies || []).filter((c) => c.status === 'pending_review').length;
+  return ADMIN_NAV.map((n) =>
+    n.to === '/assignments'
+      ? { ...n, badge: pending }
+      : n.to === '/companies'
+        ? { ...n, badge: pendingCompanies }
+        : n,
+  );
 }
 
 export function AdminDrawerTrigger() {
@@ -121,8 +130,8 @@ export default function AdminShell() {
   const groups: [string, typeof ADMIN_NAV][] = [
     ['Overview', nav.slice(0, 1)],
     ['Learning', nav.slice(1, 6)],
-    ['Business', nav.slice(6, 8)],
-    ['System', nav.slice(8)],
+    ['Business', nav.slice(6, 10)],
+    ['System', nav.slice(10)],
   ];
   const openSignOut = () => setSignOutOpen(true);
   const confirmLogout = () => {

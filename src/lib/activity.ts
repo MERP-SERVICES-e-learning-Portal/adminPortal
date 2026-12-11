@@ -8,7 +8,9 @@ export type ActivityGroup =
   | 'payments'
   | 'certificates'
   | 'live'
-  | 'settings';
+  | 'settings'
+  | 'companies'
+  | 'communications';
 
 export const AUDIT_META: Record<
   AuditAction,
@@ -31,6 +33,9 @@ export const AUDIT_META: Record<
   'live.cancelled': { label: 'Cancelled live session', group: 'live', tone: 'danger' },
   'live.recording': { label: 'Added session recording', group: 'live', tone: 'neutral' },
   'settings.updated': { label: 'Updated settings', group: 'settings', tone: 'neutral' },
+  'company.onboarded': { label: 'Submitted onboarding', group: 'companies', tone: 'brand' },
+  'company.status': { label: 'Updated company status', group: 'companies', tone: 'info' },
+  'email.campaign_sent': { label: 'Sent email broadcast', group: 'communications', tone: 'success' },
 };
 
 export function describeAuditAction(action: AuditAction | string) {

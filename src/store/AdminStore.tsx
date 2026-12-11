@@ -3,14 +3,19 @@ import { safeStorage, uid } from '@/lib/utils';
 import { createAuditRecord } from '@/lib/tracker';
 import { sendTransactionalEmail } from '@/lib/email';
 import { lmsConnector } from '@/lib/lmsConnector';
+import {
+  createOnboardingToken, isValidEmail, isValidPhone, maskEmail,
+  sanitizeEmail, sanitizeMultilineText, sanitizeText,
+} from '@/lib/security';
 import { COURSES, DEFAULT_COURSES, getCourseById, type Course } from '@/data/courses';
 import { flatActivities, findActivity, getLessons, lessonKey, MAIN_LESSON, type ActivityRef } from '@/data/content';
 import { CERTIFICATES, COURSE_CODE, type CertificateRecord } from '@/data/certificates';
 import type { AssignmentStatus, CourseStatus } from '@/lib/status';
 import type { LoginStepResult } from '@/lib/api';
 import type {
-  AppNotification, AuditAction, AuditEntry, LiveClass, Payment,
-  Review, Settings, StoreState, Submission, User,
+  AppNotification, AuditAction, AuditEntry, CompanyPartner, CompanyStatus,
+  EmailAudience, EmailCampaign, EmailCampaignCategory, LiveClass,
+  OnboardingInvite, OnboardingKind, Payment, Review, Settings, StoreState, Submission, User,
 } from '@/store/types';
 
 export * from '@/store/types';
@@ -131,6 +136,104 @@ function buildSeed(): State {
     notifications,
     certificates: CERTIFICATES.map((c) => (c.id === 'MERP-CR-2025-00142' ? { ...c, userId: amaka } : c)),
     liveClasses,
+    companies: [
+      {
+        id: 'comp-paystack',
+        kind: 'corporate',
+        name: 'Paystack Academy Hub',
+        industry: 'Fintech & Payments',
+        registrationId: 'RC-1182041',
+        contactName: 'Seyi Adebowale',
+        contactRole: 'Head of Learning & Enablement',
+        email: 'seyi@paystack-partner.example',
+        phone: '+234 803 442 1180',
+        seatsRequested: 25,
+        courseIds: ['c-fe', 'c-sec'],
+        preferredCohort: 'January 2027 Cohort',
+        notes: 'Onboarding engineering & security analysts for Q1 certification.',
+        status: 'active',
+        consentAcceptedAt: iso(-18),
+        submittedAt: iso(-20),
+        referenceCode: 'MERP-ORG-4012',
+      },
+      {
+        id: 'comp-kuda',
+        kind: 'corporate',
+        name: 'Kuda Operations Group',
+        industry: 'Digital Banking',
+        registrationId: 'RC-1509832',
+        contactName: 'Chidinma Okafor',
+        contactRole: 'People Operations Lead',
+        email: 'chidinma@kuda-partner.example',
+        phone: '+234 809 771 3340',
+        seatsRequested: 15,
+        courseIds: ['c-data', 'c-pm'],
+        preferredCohort: 'January 2027 Cohort',
+        notes: 'Product & SQL analytics upskilling for operations leads.',
+        status: 'approved',
+        consentAcceptedAt: iso(-6),
+        submittedAt: iso(-7),
+        referenceCode: 'MERP-ORG-4088',
+      },
+      {
+        id: 'comp-monie',
+        kind: 'corporate',
+        name: 'Moniepoint Design Guild',
+        industry: 'Financial Infrastructure',
+        contactName: 'Babatunde Lawal',
+        contactRole: 'Design Manager',
+        email: 'tunde.lawal@monie-partner.example',
+        phone: '+234 812 559 9021',
+        seatsRequested: 12,
+        courseIds: ['c-uiux'],
+        preferredCohort: 'February 2027 Cohort',
+        notes: 'Requesting team seats for UI/UX Design Foundations.',
+        status: 'pending_review',
+        consentAcceptedAt: iso(-1),
+        submittedAt: iso(-1),
+        referenceCode: 'MERP-ORG-4105',
+      },
+    ],
+    onboardingInvites: [
+      {
+        id: 'inv-corp-default',
+        token: createOnboardingToken('inv-corp-default', 'corporate', 30),
+        kind: 'corporate',
+        label: 'Q1 Corporate Partner Onboarding Link',
+        createdBy: 'Tunde Adeyemi',
+        createdAt: iso(-5),
+        expiresAt: new Date(Date.now() + 25 * 86_400_000).toISOString(),
+        usedCount: 2,
+      },
+    ],
+    emailCampaigns: [
+      {
+        id: 'camp-dec-wishes',
+        category: 'new_month',
+        audience: 'management',
+        audienceLabel: 'Management & Leadership',
+        recipientCount: 8,
+        subject: 'Happy New Month & Q4 Executive Appreciation — MERP Academy',
+        greeting: 'Dear Management & Leadership Team,',
+        body: 'Wishing everyone a productive and impactful new month. Thank you for driving record learner completions and corporate partnerships this quarter.',
+        sentBy: 'Tunde Adeyemi',
+        sentAt: iso(-10),
+        status: 'sent',
+      },
+      {
+        id: 'camp-nov-news',
+        category: 'newsletter',
+        audience: 'students',
+        audienceLabel: 'All Active Students',
+        recipientCount: 10,
+        subject: 'MERP Academy Monthly Newsletter: New Cybersecurity & React Labs',
+        greeting: 'Hello MERP Learners,',
+        body: 'We just rolled out integrated sandbox workspaces across Cybersecurity Fundamentals and Frontend Development with React. Check your dashboard for this week’s live walkthroughs.',
+        sentBy: 'Ifeoma Nwosu',
+        sentAt: iso(-16),
+        status: 'sent',
+      },
+    ],
     recent: {},
     settings: { ...DEFAULT_SETTINGS },
     audit: [
@@ -574,11 +677,220 @@ function useStoreValue() {
     [state.courses, state.users, user?.name],
   );
 
+  const generateOnboardingLink = useCallback(
+    (input: { kind: OnboardingKind; label: string; expiresInDays?: number }): OnboardingInvite => {
+      const id = uid('inv');
+      const days = input.expiresInDays ?? 14;
+      const invite: OnboardingInvite = {
+        id,
+        token: createOnboardingToken(id, input.kind, days),
+        kind: input.kind,
+        label: sanitizeText(input.label, 120) || (input.kind === 'corporate' ? 'Corporate Onboarding Link' : 'Individual Onboarding Link'),
+        createdBy: user?.name || 'Administrator',
+        createdAt: now(),
+        expiresAt: new Date(Date.now() + days * 86_400_000).toISOString(),
+        usedCount: 0,
+      };
+      setState((s) => ({ ...s, onboardingInvites: [invite, ...(s.onboardingInvites || [])] }));
+      return invite;
+    },
+    [user?.name],
+  );
+
+  const submitCompanyOnboarding = useCallback(
+    (input: {
+      kind: OnboardingKind;
+      name: string;
+      industry: string;
+      registrationId?: string;
+      contactName: string;
+      contactRole: string;
+      email: string;
+      phone: string;
+      seatsRequested: number;
+      courseIds: string[];
+      preferredCohort: string;
+      notes?: string;
+      inviteToken?: string;
+      consentAccepted: boolean;
+    }): Result<CompanyPartner> => {
+      if (!input.consentAccepted) return fail('Please accept the data protection & confidentiality consent.');
+      const name = sanitizeText(input.name, 140);
+      const industry = sanitizeText(input.industry, 100);
+      const contactName = sanitizeText(input.contactName, 120);
+      const contactRole = sanitizeText(input.contactRole, 120);
+      const email = sanitizeEmail(input.email);
+      const phone = sanitizeText(input.phone, 30);
+      if (!name) return fail(input.kind === 'corporate' ? 'Enter the organization name.' : 'Enter your full name.');
+      if (!contactName) return fail('Enter a primary contact name.');
+      if (!isValidEmail(email)) return fail('Enter a valid work email address.');
+      if (!isValidPhone(phone)) return fail('Enter a valid phone number.');
+      if (!input.courseIds.length) return fail('Select at least one training program.');
+
+      const refNum = Math.floor(4200 + Math.random() * 5700);
+      const partner: CompanyPartner = {
+        id: uid('comp'),
+        kind: input.kind,
+        name,
+        industry: industry || 'Technology',
+        registrationId: input.registrationId ? sanitizeText(input.registrationId, 60) : undefined,
+        contactName,
+        contactRole: contactRole || (input.kind === 'corporate' ? 'Training Coordinator' : 'Individual Learner'),
+        email,
+        phone,
+        seatsRequested: Math.max(1, Math.min(5000, Number(input.seatsRequested) || 1)),
+        courseIds: input.courseIds,
+        preferredCohort: sanitizeText(input.preferredCohort, 80) || 'Next Available Cohort',
+        notes: input.notes ? sanitizeMultilineText(input.notes, 1000) : undefined,
+        status: 'pending_review',
+        consentAcceptedAt: now(),
+        submittedAt: now(),
+        referenceCode: `MERP-${input.kind === 'corporate' ? 'ORG' : 'IND'}-${refNum}`,
+      };
+
+      setState((s) => {
+        let next: State = {
+          ...s,
+          companies: [partner, ...(s.companies || [])],
+          onboardingInvites: (s.onboardingInvites || []).map((inv) =>
+            inv.token === input.inviteToken ? { ...inv, usedCount: inv.usedCount + 1 } : inv,
+          ),
+        };
+        next = notify(next, {
+          to: 'admin',
+          kind: 'registration',
+          title: 'New onboarding submission',
+          body: `${partner.name} (${partner.seatsRequested} seat${partner.seatsRequested > 1 ? 's' : ''}) · ${maskEmail(partner.email)}`,
+          link: '/companies',
+        });
+        return audit(
+          next,
+          {
+            action: 'company.onboarded',
+            target: partner.name,
+            detail: `${partner.seatsRequested} seat${partner.seatsRequested > 1 ? 's' : ''} · ${partner.referenceCode}`,
+            link: '/companies',
+          },
+          partner.contactName,
+        );
+      });
+
+      lmsConnector.emit('company.onboarded', partner.contactName, {
+        companyId: partner.id,
+        referenceCode: partner.referenceCode,
+        kind: partner.kind,
+        seatsRequested: partner.seatsRequested,
+        courseIds: partner.courseIds,
+      });
+
+      return { ok: true, data: partner };
+    },
+    [],
+  );
+
+  const updateCompanyStatus = useCallback((companyId: string, status: CompanyStatus) => {
+    setState((s) => {
+      const target = (s.companies || []).find((c) => c.id === companyId);
+      if (!target || target.status === status) return s;
+      const next: State = {
+        ...s,
+        companies: s.companies.map((c) => (c.id === companyId ? { ...c, status } : c)),
+      };
+      const actor = s.users.find((u) => u.id === s.sessionUserId)?.name || 'Administrator';
+      lmsConnector.emit('company.status_changed', actor, { companyId, name: target.name, status });
+      return audit(next, {
+        action: 'company.status',
+        target: target.name,
+        detail: `${target.status.replace('_', ' ')} → ${status.replace('_', ' ')}`,
+        link: '/companies',
+      });
+    });
+  }, []);
+
+  const sendEmailCampaign = useCallback(
+    (input: {
+      category: EmailCampaignCategory;
+      audience: EmailAudience;
+      audienceLabel: string;
+      recipientEmails: string[];
+      subject: string;
+      greeting: string;
+      body: string;
+    }): Result<EmailCampaign> => {
+      const subject = sanitizeText(input.subject, 200);
+      const greeting = sanitizeText(input.greeting, 160);
+      const body = sanitizeMultilineText(input.body, 4000);
+      if (!subject) return fail('Enter an email subject.');
+      if (!body) return fail('Write the email body before sending.');
+      const cleanEmails = input.recipientEmails.map(sanitizeEmail).filter(isValidEmail);
+      if (!cleanEmails.length) return fail('No valid recipient email addresses found for this audience.');
+
+      const sender = user?.name || 'MERP Academy Management';
+      const campaign: EmailCampaign = {
+        id: uid('camp'),
+        category: input.category,
+        audience: input.audience,
+        audienceLabel: sanitizeText(input.audienceLabel, 80),
+        recipientCount: cleanEmails.length,
+        subject,
+        greeting: greeting || 'Dear Team,',
+        body,
+        sentBy: sender,
+        sentAt: now(),
+        status: 'sent',
+      };
+
+      cleanEmails.slice(0, 20).forEach((email) => {
+        sendTransactionalEmail({
+          to: email,
+          templateId: 'submission.reviewed',
+          vars: {
+            studentName: greeting.replace(/^Dear\s+/i, '').replace(/,$/, '') || 'Partner',
+            courseTitle: subject,
+            taskTitle: subject,
+            decision: input.category === 'new_month' ? 'New Month Wishes' : 'Announcement',
+            score: '—',
+            reviewer: sender,
+          },
+        });
+      });
+
+      setState((s) => {
+        const next: State = {
+          ...s,
+          emailCampaigns: [campaign, ...(s.emailCampaigns || [])],
+        };
+        return audit(
+          next,
+          {
+            action: 'email.campaign_sent',
+            target: campaign.subject,
+            detail: `${campaign.audienceLabel} (${campaign.recipientCount} recipients)`,
+            link: '/email-portal',
+          },
+          sender,
+        );
+      });
+
+      lmsConnector.emit('email.campaign_sent', sender, {
+        campaignId: campaign.id,
+        category: campaign.category,
+        audience: campaign.audience,
+        recipientCount: campaign.recipientCount,
+      });
+
+      return { ok: true, data: campaign };
+    },
+    [user?.name],
+  );
+
   return {
     state, user, login, verifyAdminOtp, resendAdminOtp, cancelOtp, logout, requestReset, resetPassword,
     updateProfile, changePassword,
     markUnderReview, reviewSubmission, markRead, markAllRead, resetDemo,
-    saveCourse, setCourseStatus, activityHasRecords, setUserActive, sendLearnerFollowUp, saveLiveClass, cancelLiveClass, setLiveRecording, refundPayment,
+    saveCourse, setCourseStatus, activityHasRecords, setUserActive, sendLearnerFollowUp,
+    generateOnboardingLink, submitCompanyOnboarding, updateCompanyStatus, sendEmailCampaign,
+    saveLiveClass, cancelLiveClass, setLiveRecording, refundPayment,
     revokeCertificate, reinstateCertificate, issueCertificate, updateSettings,
   };
 }

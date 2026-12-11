@@ -48,7 +48,10 @@ export type AuditAction =
   | 'live.updated'
   | 'live.cancelled'
   | 'live.recording'
-  | 'settings.updated';
+  | 'settings.updated'
+  | 'company.onboarded'
+  | 'company.status'
+  | 'email.campaign_sent';
 
 export type AuditEntry = {
   id: string;
@@ -153,6 +156,57 @@ export type Settings = {
   requireAdminOtp: boolean;
 };
 
+export type CompanyStatus = 'pending_review' | 'approved' | 'active' | 'suspended';
+export type OnboardingKind = 'corporate' | 'individual';
+
+export type CompanyPartner = {
+  id: string;
+  kind: OnboardingKind;
+  name: string;
+  industry: string;
+  registrationId?: string;
+  contactName: string;
+  contactRole: string;
+  email: string;
+  phone: string;
+  seatsRequested: number;
+  courseIds: string[];
+  preferredCohort: string;
+  notes?: string;
+  status: CompanyStatus;
+  consentAcceptedAt: string;
+  submittedAt: string;
+  referenceCode: string;
+};
+
+export type OnboardingInvite = {
+  id: string;
+  token: string;
+  kind: OnboardingKind;
+  label: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  usedCount: number;
+};
+
+export type EmailCampaignCategory = 'newsletter' | 'new_month' | 'management' | 'announcement';
+export type EmailAudience = 'management' | 'companies' | 'students' | 'instructors' | 'custom';
+
+export type EmailCampaign = {
+  id: string;
+  category: EmailCampaignCategory;
+  audience: EmailAudience;
+  audienceLabel: string;
+  recipientCount: number;
+  subject: string;
+  greeting: string;
+  body: string;
+  sentBy: string;
+  sentAt: string;
+  status: 'sent' | 'scheduled';
+};
+
 export type StoreState = {
   courses: Course[];
   users: User[];
@@ -169,6 +223,9 @@ export type StoreState = {
   notifications: AppNotification[];
   certificates: CertificateRecord[];
   liveClasses: LiveClass[];
+  companies: CompanyPartner[];
+  onboardingInvites: OnboardingInvite[];
+  emailCampaigns: EmailCampaign[];
   recent: Record<string, { activityId: string; at: string }[]>;
   settings: Settings;
   audit: AuditEntry[];
