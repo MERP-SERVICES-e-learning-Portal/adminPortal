@@ -1,5 +1,15 @@
-import type { AuditAction, AuditEntry } from '@/store/types';
 import { uid } from './utils.ts';
+
+export type AuditAction = string;
+export type AuditEntry = {
+  id: string;
+  actor: string;
+  action: AuditAction;
+  target: string;
+  detail?: string;
+  link?: string;
+  at: string;
+};
 
 export type TelemetryEvent = {
   name: string;
