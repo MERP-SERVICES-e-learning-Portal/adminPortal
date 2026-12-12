@@ -1,191 +1,112 @@
-import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Award, ExternalLink, RotateCcw, ShieldOff } from 'lucide-react';
-import {
-  Badge, Button, Card, CopyButton, DataTable, Dialog, FilterToolbar, FormSection,
-  Menu, NumberInput, SearchField, SegmentedControl, Stack, Switch, TextInput, useToast,
-  type DataColumn,
-} from '@/components/ui';
-import { AdminPage, useAdmin } from '@/layouts/AdminShell';
-import { getCourseById } from '@/data/courses';
-import type { CertificateRecord } from '@/data/certificates';
-import { filterByQuery, formatDate } from '@/lib/utils';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Award, CheckCircle2, Search } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { backendApi, type CertificateRecordItem } from '@/lib/backendApi';
+import { ApiError } from '@/lib/http';
 
-export default function AdminCertificates() {
-  const A = useAdmin();
+export default function CertificatesPage() {
   const toast = useToast();
-  const { settings } = A.state;
-  const [certParams] = useSearchParams();
-  const [tab, setTab] = useState<'issued' | 'rules'>(certParams.get('view') === 'rules' ? 'rules' : 'issued');
-  const [q, setQ] = useState(certParams.get('q') || '');
-  const [revoke, setRevoke] = useState<string | null>(null);
-  const [draft, setDraft] = useState(settings);
+  const [certs, setCerts] = useState<CertificateRecordItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hashInput, setHashInput] = useState('');
+  const [verifiedResult, setVerifiedResult] = useState<{
+    valid: boolean;
+    learner: string;
+    course: string;
+    issuedAt: string;
+  } | null>(null);
 
-  const certs = useMemo(
-    () =>
-      filterByQuery(A.state.certificates, q, (c) => [c.id, c.studentName, getCourseById(c.courseId)?.title])
-        .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)),
-    [A.state.certificates, q],
-  );
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setCerts(await backendApi.admin.listCertificates());
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Failed to load certificates', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
 
-  const columns: DataColumn<CertificateRecord>[] = [
-    {
-      key: 'id',
-      header: 'Certificate ID',
-      sortValue: (c) => c.id,
-      render: (c) => (
-        <span className="inline-flex items-center gap-1.5">
-          <span className="mono-id text-fg">{c.id}</span>
-          <CopyButton value={c.id} label="Copy certificate ID" />
-        </span>
-      ),
-    },
-    {
-      key: 'student',
-      header: 'Student',
-      sortValue: (c) => c.studentName,
-      render: (c) =>
-        c.userId ? (
-          <Link to={`/students/${c.userId}`} className="text-label-lg hover:text-fg-brand">
-            {c.studentName}
-          </Link>
-        ) : (
-          <span className="text-label-lg">{c.studentName}</span>
-        ),
-    },
-    {
-      key: 'course',
-      header: 'Course',
-      hideBelow: 'md',
-      sortValue: (c) => getCourseById(c.courseId)?.title || '',
-      render: (c) => <span className="text-body-md text-fg-secondary">{getCourseById(c.courseId)?.title}</span>,
-    },
-    {
-      key: 'issued',
-      header: 'Issued',
-      hideBelow: 'sm',
-      sortValue: (c) => c.issuedAt,
-      render: (c) => <span className="text-body-md tabular text-fg-secondary">{formatDate(c.issuedAt)}</span>,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      sortValue: (c) => c.status,
-      render: (c) => (c.status === 'valid' ? <Badge tone="success" dot>Valid</Badge> : <Badge tone="danger" dot>Revoked</Badge>),
-    },
-    {
-      key: 'actions',
-      header: <span className="sr-only">Actions</span>,
-      align: 'right',
-      render: (c) => (
-        <Menu
-          items={[
-            { label: 'Open verification page', icon: ExternalLink, onSelect: () => window.open(`/verify/${c.id}`, '_blank') },
-            c.status === 'valid'
-              ? { label: 'Revoke', icon: ShieldOff, danger: true, onSelect: () => setRevoke(c.id) }
-              : { label: 'Reinstate', icon: RotateCcw, onSelect: () => { A.reinstateCertificate(c.id); toast('Certificate reinstated'); } },
-          ]}
-        />
-      ),
-    },
-  ];
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!hashInput.trim()) return;
+    try {
+      const res = await backendApi.certificates.verify(hashInput.trim());
+      setVerifiedResult(res);
+      toast('Certificate hash verified');
+    } catch (err) {
+      setVerifiedResult(null);
+      toast(err instanceof ApiError ? err.message : 'Invalid certificate hash', 'danger');
+    }
+  };
 
   return (
-    <AdminPage title="Certificates" heading="Certificates" description="Completion rules, certificate template and issued certificates">
-      <Stack gap="md">
-        <SegmentedControl
-          ariaLabel="Certificates view"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'issued', label: 'Issued', count: A.state.certificates.length },
-            { value: 'rules', label: 'Rules & template' },
-          ]}
-        />
-
-        {tab === 'issued' ? (
-          <DataTable
-            data={certs}
-            columns={columns}
-            rowKey={(c) => c.id}
-            toolbar={
-              <FilterToolbar
-                left={
-                  <span className="text-body-md text-fg-secondary">
-                    {A.state.certificates.filter((c) => c.status === 'valid').length} valid ·{' '}
-                    {A.state.certificates.filter((c) => c.status === 'revoked').length} revoked
-                  </span>
-                }
-                right={<SearchField value={q} onChange={setQ} placeholder="Search ID, student or course" className="w-full md:w-64" shadow={false} />}
-              />
-            }
-            empty={{ icon: Award, title: 'No certificates match', description: 'Try clearing your search filter.' }}
-          />
-        ) : (
-          <Card>
-            <FormSection
-              id="completion-rules"
-              title="Completion requirements"
-              description="A certificate is issued automatically when these conditions are satisfied."
-            >
-              <div className="flex items-center justify-between gap-4 rounded-md border border-line px-3.5 py-2.5">
-                <span>
-                  <span className="block text-label-lg">Require every lesson</span>
-                  <span className="block text-caption text-fg-secondary">Off = only practical tasks & assessments must be approved</span>
-                </span>
-                <Switch label="Require every lesson" checked={draft.requireAllLessons} onChange={(v) => setDraft({ ...draft, requireAllLessons: v })} />
-              </div>
-              <div className="rounded-md border border-line bg-surface px-3.5 py-2.5 text-body-md text-fg-secondary">
-                Every practical task must be <span className="font-medium text-fg">approved</span> — always required.
-              </div>
-              <NumberInput
-                label="Minimum average score"
-                suffix="%"
-                min={0}
-                max={100}
-                value={draft.minScore}
-                onChange={(v) => setDraft({ ...draft, minScore: Math.max(0, Math.min(100, v)) })}
-                helper="0 = no minimum score required"
-                wrapperClassName="max-w-[240px]"
-              />
-            </FormSection>
-
-            <FormSection
-              id="certificate-template"
-              title="Certificate template"
-              description="Text printed on every generated student certificate."
-            >
-              <TextInput label="Certificate title" value={draft.certTitle} onChange={(e) => setDraft({ ...draft, certTitle: e.target.value })} />
-              <TextInput label="Issuing organisation" value={draft.issuer} onChange={(e) => setDraft({ ...draft, issuer: e.target.value })} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextInput label="Signatory" optional value={draft.signatory} onChange={(e) => setDraft({ ...draft, signatory: e.target.value })} helper="Blank = course instructor" />
-                <TextInput label="Signatory role" value={draft.signatoryRole} onChange={(e) => setDraft({ ...draft, signatoryRole: e.target.value })} />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="secondary" onClick={() => setDraft(settings)}>Discard</Button>
-                <Button onClick={() => { A.updateSettings(draft); toast('Certificate settings saved'); }}>Save settings</Button>
-              </div>
-            </FormSection>
-          </Card>
-        )}
-      </Stack>
-
-      <Dialog
-        open={!!revoke}
-        onClose={() => setRevoke(null)}
-        title="Revoke certificate?"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setRevoke(null)}>Cancel</Button>
-            <Button variant="danger" icon={ShieldOff} onClick={() => { if (revoke) A.revokeCertificate(revoke); setRevoke(null); toast('Certificate revoked — the public verification page now shows it as revoked', 'neutral'); }}>
-              Revoke
-            </Button>
-          </>
+    <div className="space-y-6">
+      <PageHeader
+        title="Certificates & Cryptographic Verification"
+        description="Issued SHA-256 verifiable completion certificates stored in S3."
+        actions={
+          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+            Refresh
+          </Button>
         }
-      >
-        <p className="text-body-lg text-fg-secondary">{revoke} will show as <span className="text-fg-danger">revoked</span> on the public verification page. You can reinstate it later.</p>
-      </Dialog>
-    </AdminPage>
+      />
+
+      <Card className="space-y-3 p-5">
+        <h2 className="text-title-sm font-semibold">Verify Certificate Hash</h2>
+        <form onSubmit={(e) => void handleVerify(e)} className="flex flex-wrap gap-3">
+          <div className="min-w-[260px] flex-1">
+            <TextInput
+              label="SHA-256 Verification Hash"
+              value={hashInput}
+              onChange={(e) => setHashInput(e.target.value)}
+              placeholder="Paste verification hash..."
+            />
+          </div>
+          <div className="self-end">
+            <Button type="submit" icon={Search}>
+              Verify
+            </Button>
+          </div>
+        </form>
+        {verifiedResult && (
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-surface p-3 text-body-sm">
+            <CheckCircle2 size={18} className="text-accent-green" />
+            <span>
+              Valid certificate for <strong>{verifiedResult.learner}</strong> —{' '}
+              <em>{verifiedResult.course}</em> ({new Date(verifiedResult.issuedAt).toLocaleDateString()})
+            </span>
+          </div>
+        )}
+      </Card>
+
+      {certs.length === 0 && !loading ? (
+        <EmptyState
+          icon={Award}
+          title="No certificates issued yet"
+          description="Certificates are automatically issued when learners complete a course."
+        />
+      ) : (
+        <Card className="divide-y divide-line overflow-hidden">
+          {certs.map((c) => (
+            <div key={c.id} className="flex flex-col justify-between gap-2 p-4 sm:flex-row sm:items-center">
+              <div>
+                <div className="font-semibold text-fg">{c.enrollment.user.fullName}</div>
+                <p className="text-caption text-fg-secondary">
+                  {c.enrollment.course.title} · Hash: <code>{c.verificationHash.slice(0, 16)}...</code>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge tone="success">Issued {new Date(c.issuedAt).toLocaleDateString()}</Badge>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+    </div>
   );
 }

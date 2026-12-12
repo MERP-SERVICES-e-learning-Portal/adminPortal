@@ -104,6 +104,63 @@ export interface DlqJobItem {
   timestamp: number;
 }
 
+export interface AdminDashboardSummary {
+  totalStudents: number;
+  verifiedStudents: number;
+  pendingKycCount: number;
+  pendingApprovalsCount: number;
+  coursesByStatus: { draft: number; published: number; archived: number };
+  totalEnrollments: number;
+  completedEnrollments: number;
+  completionRatePct: number;
+}
+
+export interface StudentSummaryItem {
+  id: string;
+  email: string;
+  fullName: string;
+  verificationStatus: string;
+  emailVerifiedAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  _count: { enrollments: number };
+}
+
+export interface CertificateRecordItem {
+  id: string;
+  verificationHash: string;
+  pdfS3Key: string;
+  issuedAt: string;
+  enrollment: {
+    user: { id: string; fullName: string; email: string };
+    course: { id: string; title: string; slug: string };
+  };
+}
+
+export interface AssessmentItem {
+  id: string;
+  title: string;
+  type: 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE';
+  passingScore: number;
+  lesson: { id: string; title: string };
+  _count: { submissions: number; questions: number };
+}
+
+export interface SubmissionItem {
+  id: string;
+  status: string;
+  submittedAt: string;
+  answersJson: Record<string, unknown>;
+  enrollment: { user: { id: string; fullName: string; email: string } };
+  grade?: {
+    score: number;
+    maxScore: number;
+    passed: boolean;
+    feedback?: string | null;
+    gradedByAi: boolean;
+  } | null;
+}
+
 export const backendApi = {
   auth: {
     async login(organizationSlug: string, email: string, password: string) {
@@ -121,6 +178,18 @@ export const backendApi = {
     me() {
       return apiRequest<BackendUserProfile>('/auth/me');
     },
+    updateMe(fullName: string) {
+      return apiRequest<BackendUserProfile>('/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName }),
+      });
+    },
+    changePassword(currentPassword: string, newPassword: string) {
+      return apiRequest<{ changed: boolean }>('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+    },
     async logout() {
       try {
         await apiRequest('/auth/logout', { method: 'POST' });
@@ -131,6 +200,18 @@ export const backendApi = {
   },
 
   admin: {
+    getDashboard() {
+      return apiRequest<AdminDashboardSummary>('/admin/dashboard');
+    },
+    listOrgCourses() {
+      return apiRequest<BackendCourse[]>('/admin/courses');
+    },
+    listStudents() {
+      return apiRequest<StudentSummaryItem[]>('/admin/students');
+    },
+    listCertificates() {
+      return apiRequest<CertificateRecordItem[]>('/admin/certificates');
+    },
     listPendingVerifications() {
       return apiRequest<PendingVerificationItem[]>('/admin/verifications/pending');
     },
@@ -250,6 +331,27 @@ export const backendApi = {
     },
     listDlq() {
       return apiRequest<DlqJobItem[]>('/automation/dlq');
+    },
+  },
+
+  assessments: {
+    listForCourse(courseId: string) {
+      return apiRequest<AssessmentItem[]>(`/assessments/courses/${courseId}`);
+    },
+    listSubmissions(assessmentId: string) {
+      return apiRequest<SubmissionItem[]>(`/assessments/${assessmentId}/submissions`);
+    },
+  },
+
+  certificates: {
+    verify(hash: string) {
+      return apiRequest<{
+        valid: boolean;
+        verificationHash: string;
+        issuedAt: string;
+        learner: string;
+        course: string;
+      }>(`/certificates/verify/${encodeURIComponent(hash)}`, { skipAuth: true });
     },
   },
 };

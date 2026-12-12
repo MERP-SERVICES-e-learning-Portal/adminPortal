@@ -4,7 +4,6 @@ import App from './App';
 import { ThemeProvider } from '@/store/ThemeProvider';
 import { ToastProvider } from '@/components/ui';
 import { AuthProvider } from '@/store/AuthContext';
-import { AppStoreProvider } from '@/store/AdminStore';
 import './styles/index.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -12,9 +11,7 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
-          <AppStoreProvider>
-            <App />
-          </AppStoreProvider>
+          <App />
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>

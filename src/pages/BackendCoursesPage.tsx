@@ -27,7 +27,7 @@ export default function BackendCoursesPage() {
     try {
       const data = query.trim()
         ? await backendApi.courses.search(query.trim())
-        : await backendApi.courses.listPublished();
+        : await backendApi.admin.listOrgCourses();
       setCourses(data);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to load courses', 'danger');
