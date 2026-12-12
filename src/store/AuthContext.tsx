@@ -16,7 +16,14 @@ import { API_BASE_URL, tokenStore } from '@/lib/http';
 interface AuthContextValue {
   user: BackendUserProfile | null;
   loading: boolean;
-  login: (organizationSlug: string, email: string, password: string) => Promise<BackendUserProfile>;
+  login: (email: string, password: string) => Promise<BackendUserProfile>;
+  register: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: 'INSTRUCTOR' | 'ORG_ADMIN';
+  }) => Promise<BackendUserProfile>;
+  refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
   hasRole: (...roles: BackendRole[]) => boolean;
 }
@@ -61,10 +68,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (organizationSlug: string, email: string, password: string) => {
-    const profile = await backendApi.auth.login(organizationSlug, email, password);
+  const login = useCallback(async (email: string, password: string) => {
+    const profile = await backendApi.auth.login(email, password);
     setUser(profile);
     return profile;
+  }, []);
+
+  const register = useCallback(
+    async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      role: 'INSTRUCTOR' | 'ORG_ADMIN';
+    }) => {
+      const profile = await backendApi.auth.register(input);
+      setUser(profile);
+      return profile;
+    },
+    [],
+  );
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await backendApi.auth.me();
+    setUser(profile);
   }, []);
 
   const logout = useCallback(async () => {
@@ -78,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasRole }}>
+    <AuthContext.Provider value={{ user, loading, login, register, refreshProfile, logout, hasRole }}>
       {children}
     </AuthContext.Provider>
   );

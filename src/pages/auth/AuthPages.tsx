@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Building2, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User, UserPlus } from 'lucide-react';
 import { Button, Stack, TextInput, useToast } from '@/components/ui';
 import AuthShell from '@/layouts/AuthShell';
 import { useAuth } from '@/store/AuthContext';
@@ -57,11 +57,9 @@ export function Login() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  const [organizationSlug, setOrganizationSlug] = useState('merp-services');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{
-    organizationSlug?: string;
     email?: string;
     password?: string;
     form?: string;
@@ -73,7 +71,6 @@ export function Login() {
   const submitCredentials = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
-    if (!organizationSlug.trim()) errs.organizationSlug = 'Enter your organization slug.';
     if (!emailOk(email)) errs.email = 'Enter a valid email address.';
     if (!password) errs.password = 'Enter your password.';
     setErrors(errs);
@@ -81,7 +78,7 @@ export function Login() {
 
     setLoading(true);
     try {
-      const profile = await login(organizationSlug.trim(), email.trim(), password);
+      const profile = await login(email.trim(), password);
       toast(`Welcome back, ${profile.fullName.split(' ')[0]}`);
       navigate(next || '/', { replace: true });
     } catch (err) {
@@ -97,7 +94,15 @@ export function Login() {
       badgeLabel="Authorized portal access"
       badgeIcon={ShieldCheck}
       title="Sign in to MERP Portal"
-      subtitle="Authenticate with your organization workspace credentials."
+      subtitle="Manage courses, learners, KYC verifications, and approvals."
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+          <span className="text-fg-secondary">Don&apos;t have an account?</span>
+          <Link to="/register" className="font-medium text-fg-link hover:underline">
+            Sign up for portal access
+          </Link>
+        </div>
+      }
     >
       <form onSubmit={(e) => void submitCredentials(e)} noValidate>
         <Stack gap="md">
@@ -106,15 +111,6 @@ export function Login() {
               {errors.form}
             </p>
           )}
-          <TextInput
-            label="Organization workspace"
-            type="text"
-            leadingIcon={Building2}
-            value={organizationSlug}
-            onChange={(e) => setOrganizationSlug(e.target.value)}
-            error={errors.organizationSlug}
-            placeholder="merp-services"
-          />
           <TextInput
             label="Work email"
             type="email"
@@ -135,6 +131,124 @@ export function Login() {
           </div>
           <Button type="submit" size="large" fullWidth loading={loading}>
             Sign in
+          </Button>
+        </Stack>
+      </form>
+    </AuthShell>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+export function Register() {
+  const { user, register } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'INSTRUCTOR' | 'ORG_ADMIN'>('INSTRUCTOR');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<{
+    fullName?: string;
+    email?: string;
+    password?: string;
+    form?: string;
+  }>({});
+  const [loading, setLoading] = useState(false);
+
+  if (user && user.role !== 'STUDENT') return <Navigate to="/" replace />;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: typeof errors = {};
+    if (fullName.trim().length < 2) errs.fullName = 'Enter your full name.';
+    if (!emailOk(email)) errs.email = 'Enter a valid work email address.';
+    if (password.length < 8) errs.password = 'Use at least 8 characters.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    setLoading(true);
+    try {
+      await register({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+        role,
+      });
+      toast('Account created and queued for Super Admin approval');
+      navigate('/', { replace: true });
+    } catch (err) {
+      setErrors({ form: err instanceof ApiError ? err.message : 'Registration failed.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      badgeLabel="Vetted onboarding"
+      badgeIcon={UserPlus}
+      title="Create a portal account"
+      subtitle="New Instructor and Admin accounts are vetted by a Super Admin before access is granted."
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+          <span className="text-fg-secondary">Already have an account?</span>
+          <Link to="/login" className="font-medium text-fg-link hover:underline">
+            Sign in
+          </Link>
+        </div>
+      }
+    >
+      <form onSubmit={(e) => void submit(e)} noValidate>
+        <Stack gap="md">
+          {errors.form && (
+            <p className="rounded-md bg-tint-danger px-3.5 py-2.5 text-body-md text-fg-danger animate-fade-up" role="alert">
+              {errors.form}
+            </p>
+          )}
+          <TextInput
+            label="Full name"
+            type="text"
+            leadingIcon={User}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            error={errors.fullName}
+            placeholder="Ada Lovelace"
+          />
+          <TextInput
+            label="Work email"
+            type="email"
+            autoComplete="email"
+            leadingIcon={Mail}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
+            placeholder="you@organization.com"
+          />
+          <div>
+            <label htmlFor="signup-role" className="mb-1.5 block text-label-md text-fg">
+              Requested role
+            </label>
+            <select
+              id="signup-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as 'INSTRUCTOR' | 'ORG_ADMIN')}
+              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-body-md text-fg"
+            >
+              <option value="INSTRUCTOR">Instructor (Course &amp; Media Author)</option>
+              <option value="ORG_ADMIN">Org Admin (KYC &amp; Operations Maker)</option>
+            </select>
+          </div>
+          <PasswordField
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            error={errors.password}
+            autoComplete="new-password"
+            helper="Minimum 8 characters"
+          />
+          <Button type="submit" size="large" fullWidth loading={loading}>
+            Create account
           </Button>
         </Stack>
       </form>

@@ -3,7 +3,7 @@ import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from '
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
 import { RequireAdmin } from '@/pages/auth/RequireAdmin';
-import { ForgotPassword, Login } from '@/pages/auth/AuthPages';
+import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -39,6 +39,7 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: '/login', element: <Login /> },
+      { path: '/register', element: <Register /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       {
         path: '/',

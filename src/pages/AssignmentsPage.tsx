@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ClipboardCheck } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, useToast } from '@/components/ui';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ClipboardCheck, Plus } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
 import {
   backendApi,
   type AssessmentItem,
@@ -18,6 +18,14 @@ export default function AssignmentsPage() {
   const [selectedAssessmentId, setSelectedAssessmentId] = useState('');
   const [loading, setLoading] = useState(true);
 
+  // Create Assessment form
+  const [lessonId, setLessonId] = useState('');
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT'>('QUIZ');
+  const [questionPrompt, setQuestionPrompt] = useState('');
+  const [correctAnswer, setCorrectAnswer] = useState('');
+  const [creating, setCreating] = useState(false);
+
   const loadCourses = useCallback(async () => {
     setLoading(true);
     try {
@@ -25,6 +33,8 @@ export default function AssignmentsPage() {
       setCourses(list);
       if (list[0]) {
         setSelectedCourseId(list[0].id);
+        const firstLesson = list[0].modules?.[0]?.lessons?.[0]?.id || '';
+        setLessonId(firstLesson);
       }
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to load courses', 'danger');
@@ -37,16 +47,20 @@ export default function AssignmentsPage() {
     void loadCourses();
   }, [loadCourses]);
 
+  const loadAssessments = useCallback(async (courseId: string) => {
+    if (!courseId) return;
+    try {
+      const res = await backendApi.assessments.listForCourse(courseId);
+      setAssessments(res);
+      setSelectedAssessmentId(res[0]?.id || '');
+    } catch {
+      setAssessments([]);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!selectedCourseId) return;
-    backendApi.assessments
-      .listForCourse(selectedCourseId)
-      .then((res) => {
-        setAssessments(res);
-        setSelectedAssessmentId(res[0]?.id || '');
-      })
-      .catch(() => setAssessments([]));
-  }, [selectedCourseId]);
+    void loadAssessments(selectedCourseId);
+  }, [selectedCourseId, loadAssessments]);
 
   useEffect(() => {
     if (!selectedAssessmentId) {
@@ -59,11 +73,45 @@ export default function AssignmentsPage() {
       .catch(() => setSubmissions([]));
   }, [selectedAssessmentId]);
 
+  const currentLessons =
+    courses
+      .find((c) => c.id === selectedCourseId)
+      ?.modules?.flatMap((m) => m.lessons) || [];
+
+  const handleCreateAssessment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!lessonId || !title.trim() || !questionPrompt.trim()) return;
+    setCreating(true);
+    try {
+      await backendApi.assessments.create(lessonId, {
+        title: title.trim(),
+        type,
+        passingScore: 70,
+        questions: [
+          {
+            prompt: questionPrompt.trim(),
+            correctAnswer: type === 'QUIZ' ? correctAnswer.trim() : undefined,
+            points: 10,
+          },
+        ],
+      });
+      toast('Assessment created');
+      setTitle('');
+      setQuestionPrompt('');
+      setCorrectAnswer('');
+      await loadAssessments(selectedCourseId);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Failed to create assessment', 'danger');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Assessments & AI Grading"
-        description="Inspect auto-graded quizzes and AI rubric-graded submissions across your courses."
+        description="Author auto-graded quizzes or AI rubric assignments and review learner submissions."
         actions={
           <Button variant="secondary" onClick={() => void loadCourses()} loading={loading}>
             Refresh
@@ -76,7 +124,11 @@ export default function AssignmentsPage() {
           <select
             aria-label="Select course"
             value={selectedCourseId}
-            onChange={(e) => setSelectedCourseId(e.target.value)}
+            onChange={(e) => {
+              setSelectedCourseId(e.target.value);
+              const firstL = courses.find((c) => c.id === e.target.value)?.modules?.[0]?.lessons?.[0]?.id || '';
+              setLessonId(firstL);
+            }}
             className="rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
           >
             {courses.map((c) => (
@@ -101,6 +153,70 @@ export default function AssignmentsPage() {
             </select>
           )}
         </div>
+      )}
+
+      {currentLessons.length > 0 && (
+        <Card className="space-y-4 p-5">
+          <h2 className="text-title-sm font-semibold">Create Assessment / Quiz</h2>
+          <form onSubmit={(e) => void handleCreateAssessment(e)} className="grid gap-3 md:grid-cols-2">
+            <div>
+              <label htmlFor="assessment-lesson" className="mb-1.5 block text-label-md text-fg">
+                Target Lesson
+              </label>
+              <select
+                id="assessment-lesson"
+                value={lessonId}
+                onChange={(e) => setLessonId(e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
+              >
+                {currentLessons.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="assessment-type" className="mb-1.5 block text-label-md text-fg">
+                Grading Mode
+              </label>
+              <select
+                id="assessment-type"
+                value={type}
+                onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT')}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
+              >
+                <option value="QUIZ">QUIZ (Instant Auto-Grade)</option>
+                <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
+              </select>
+            </div>
+            <TextInput
+              label="Assessment Title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Module 1 Mastery Quiz"
+            />
+            <TextInput
+              label="Question Prompt"
+              value={questionPrompt}
+              onChange={(e) => setQuestionPrompt(e.target.value)}
+              placeholder="What problem does the Transactional Outbox solve?"
+            />
+            {type === 'QUIZ' && (
+              <TextInput
+                label="Expected Answer"
+                value={correctAnswer}
+                onChange={(e) => setCorrectAnswer(e.target.value)}
+                placeholder="Dual-write inconsistency"
+              />
+            )}
+            <div className="md:col-span-2">
+              <Button type="submit" icon={Plus} loading={creating}>
+                Create assessment
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
       {submissions.length === 0 ? (

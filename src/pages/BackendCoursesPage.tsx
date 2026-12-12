@@ -16,13 +16,15 @@ export default function BackendCoursesPage() {
   const [description, setDescription] = useState('');
   const [creating, setCreating] = useState(false);
 
-  // Selected course detail & analytics
+  // Selected course detail, module/lesson forms & analytics
   const [selected, setSelected] = useState<BackendCourse | null>(null);
   const [analytics, setAnalytics] = useState<CourseAnalyticsSummary | null>(null);
+  const [moduleTitle, setModuleTitle] = useState('');
+  const [lessonTitleByModule, setLessonTitleByModule] = useState<Record<string, string>>({});
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [uploadingLessonId, setUploadingLessonId] = useState<string | null>(null);
 
-  const { data: courses = [], isFetching: loading, refetch: loadCourses } = useQuery({
+  const { data: courses = [], isFetching: loading, refetch: loadCourses } = useQuery<BackendCourse[]>({
     queryKey: ['courses', query.trim()],
     queryFn: () =>
       query.trim()
@@ -63,6 +65,40 @@ export default function BackendCoursesPage() {
       toast(err instanceof ApiError ? err.message : 'Failed to create course', 'danger');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleAddModule = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selected || !moduleTitle.trim()) return;
+    try {
+      const nextOrder = (selected.modules?.length || 0) + 1;
+      await backendApi.courses.addModule(selected.id, {
+        title: moduleTitle.trim(),
+        sortOrder: nextOrder,
+      });
+      setModuleTitle('');
+      toast('Module added');
+      await selectCourse(selected.id);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Failed to add module', 'danger');
+    }
+  };
+
+  const handleAddLesson = async (moduleId: string, existingCount: number) => {
+    const lessonTitle = (lessonTitleByModule[moduleId] || '').trim();
+    if (!selected || !lessonTitle) return;
+    try {
+      await backendApi.courses.addLesson(moduleId, {
+        title: lessonTitle,
+        sortOrder: existingCount + 1,
+        durationSeconds: 300,
+      });
+      setLessonTitleByModule((prev) => ({ ...prev, [moduleId]: '' }));
+      toast('Lesson added');
+      await selectCourse(selected.id);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Failed to add lesson', 'danger');
     }
   };
 
@@ -132,7 +168,7 @@ export default function BackendCoursesPage() {
       </Card>
 
       <div className="flex items-center justify-between gap-3">
-        <SearchField value={query} onChange={setQuery} placeholder="Search published courses..." className="max-w-sm" />
+        <SearchField value={query} onChange={setQuery} placeholder="Search courses..." className="max-w-sm" />
         <Button variant="secondary" onClick={() => void loadCourses()} loading={loading}>
           Refresh
         </Button>
@@ -141,12 +177,12 @@ export default function BackendCoursesPage() {
       {courses.length === 0 && !loading ? (
         <EmptyState
           icon={BookOpen}
-          title="No published courses found"
-          description="Create a draft course above or submit one for Super Admin publish approval."
+          title="No courses found"
+          description="Create a draft course above to start building modules, lessons, and assessments."
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          {courses.map((c) => (
+          {courses.map((c: BackendCourse) => (
             <Card key={c.id} className="flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -198,11 +234,25 @@ export default function BackendCoursesPage() {
             </div>
           )}
 
+          <form onSubmit={(e) => void handleAddModule(e)} className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[240px] flex-1">
+              <TextInput
+                label="Add Module"
+                value={moduleTitle}
+                onChange={(e) => setModuleTitle(e.target.value)}
+                placeholder="Module title (e.g., System Architecture)"
+              />
+            </div>
+            <Button type="submit" size="small" icon={Plus}>
+              Add module
+            </Button>
+          </form>
+
           <div className="space-y-3">
             {(selected.modules || []).map((m) => (
-              <div key={m.id} className="rounded-lg border border-line p-3">
+              <div key={m.id} className="space-y-3 rounded-lg border border-line p-3">
                 <div className="font-semibold text-fg">{m.title}</div>
-                <div className="mt-2 space-y-2">
+                <div className="space-y-2">
                   {m.lessons.map((l) => (
                     <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface px-3 py-2">
                       <span className="text-body-sm">{l.title}</span>
@@ -226,6 +276,26 @@ export default function BackendCoursesPage() {
                       )}
                     </div>
                   ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={lessonTitleByModule[m.id] || ''}
+                    onChange={(e) =>
+                      setLessonTitleByModule((prev) => ({ ...prev, [m.id]: e.target.value }))
+                    }
+                    placeholder="New lesson title..."
+                    className="min-w-[220px] flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-body-sm"
+                  />
+                  <Button
+                    type="button"
+                    size="small"
+                    variant="secondary"
+                    icon={Plus}
+                    onClick={() => void handleAddLesson(m.id, m.lessons.length)}
+                  >
+                    Add lesson
+                  </Button>
                 </div>
               </div>
             ))}

@@ -7,6 +7,7 @@ export interface BackendUserProfile {
   email: string;
   fullName: string;
   role: BackendRole;
+  verificationStatus?: 'UNVERIFIED' | 'EMAIL_VERIFIED' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED';
   organizationId: string;
   createdAt: string;
   organization?: { name: string; slug: string };
@@ -163,13 +164,30 @@ export interface SubmissionItem {
 
 export const backendApi = {
   auth: {
-    async login(organizationSlug: string, email: string, password: string) {
+    async login(email: string, password: string) {
       const tokens = await apiRequest<{ accessToken: string; refreshToken: string }>(
         '/auth/login',
         {
           method: 'POST',
           skipAuth: true,
-          body: JSON.stringify({ organizationSlug, email, password }),
+          body: JSON.stringify({ email, password }),
+        },
+      );
+      tokenStore.setTokens(tokens.accessToken, tokens.refreshToken);
+      return backendApi.auth.me();
+    },
+    async register(input: {
+      fullName: string;
+      email: string;
+      password: string;
+      role: 'INSTRUCTOR' | 'ORG_ADMIN';
+    }) {
+      const tokens = await apiRequest<{ accessToken: string; refreshToken: string }>(
+        '/auth/register',
+        {
+          method: 'POST',
+          skipAuth: true,
+          body: JSON.stringify(input),
         },
       );
       tokenStore.setTokens(tokens.accessToken, tokens.refreshToken);
@@ -337,6 +355,26 @@ export const backendApi = {
   assessments: {
     listForCourse(courseId: string) {
       return apiRequest<AssessmentItem[]>(`/assessments/courses/${courseId}`);
+    },
+    create(
+      lessonId: string,
+      dto: {
+        title: string;
+        type: 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE';
+        passingScore?: number;
+        rubricJson?: Record<string, unknown>;
+        questions: Array<{
+          prompt: string;
+          optionsJson?: string[];
+          correctAnswer?: string;
+          points?: number;
+        }>;
+      },
+    ) {
+      return apiRequest<AssessmentItem>(`/assessments/lessons/${lessonId}`, {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
     },
     listSubmissions(assessmentId: string) {
       return apiRequest<SubmissionItem[]>(`/assessments/${assessmentId}/submissions`);
