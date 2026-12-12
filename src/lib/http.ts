@@ -87,8 +87,12 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { skipAuth, headers, ...rest } = options;
   const reqHeaders = new Headers(headers);
+  const method = (rest.method || 'GET').toUpperCase();
   if (!reqHeaders.has('Content-Type') && rest.body && typeof rest.body === 'string') {
     reqHeaders.set('Content-Type', 'application/json');
+  }
+  if ((method === 'POST' || method === 'PATCH') && !reqHeaders.has('Idempotency-Key') && typeof crypto !== 'undefined' && crypto.randomUUID) {
+    reqHeaders.set('Idempotency-Key', crypto.randomUUID());
   }
 
   if (!skipAuth && inMemoryAccessToken) {

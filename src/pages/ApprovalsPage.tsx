@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
 import { backendApi, type ApprovalRequestItem } from '@/lib/backendApi';
@@ -8,52 +9,35 @@ import { useAuth } from '@/store/AuthContext';
 export default function ApprovalsPage() {
   const { user } = useAuth();
   const toast = useToast();
-  const [approvals, setApprovals] = useState<ApprovalRequestItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [active, setActive] = useState<{ item: ApprovalRequestItem; decision: 'APPROVE' | 'REJECT' } | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setApprovals(await backendApi.superAdmin.listPendingApprovals());
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load approvals', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
+  const { data: approvals = [], isFetching, refetch } = useQuery({
+    queryKey: ['approvals'],
+    queryFn: () => backendApi.superAdmin.listPendingApprovals(),
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const decideMutation = useMutation({
+    mutationFn: (vars: { id: string; decision: 'APPROVE' | 'REJECT'; note?: string }) =>
+      backendApi.superAdmin.decideApproval(vars.id, vars.decision, vars.note),
+    onSuccess: (_data, vars) => {
+      toast(`Request ${vars.decision === 'APPROVE' ? 'approved & executed' : 'rejected'}`);
+      dialogRef.current?.close();
+      setActive(null);
+      void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => {
+      toast(err instanceof ApiError ? err.message : 'Decision failed', 'danger');
+    },
+  });
 
   const openDecision = (item: ApprovalRequestItem, decision: 'APPROVE' | 'REJECT') => {
     setActive({ item, decision });
     setDecisionNote('');
     dialogRef.current?.showModal();
-  };
-
-  const submitDecision = async () => {
-    if (!active) return;
-    setSubmitting(true);
-    try {
-      await backendApi.superAdmin.decideApproval(
-        active.item.id,
-        active.decision,
-        decisionNote.trim() || undefined,
-      );
-      toast(`Request ${active.decision === 'APPROVE' ? 'approved & executed' : 'rejected'}`);
-      dialogRef.current?.close();
-      setActive(null);
-      await load();
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Decision failed', 'danger');
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (
@@ -62,13 +46,13 @@ export default function ApprovalsPage() {
         title="Super Admin Vetting Queue"
         description="Four-Eyes Maker-Checker governance: vet Admin actions before they affect learners."
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={isFetching}>
             Refresh
           </Button>
         }
       />
 
-      {approvals.length === 0 && !loading ? (
+      {approvals.length === 0 && !isFetching ? (
         <EmptyState
           icon={ShieldCheck}
           title="No pending approvals"
@@ -145,7 +129,16 @@ export default function ApprovalsPage() {
               <Button variant="ghost" onClick={() => dialogRef.current?.close()}>
                 Cancel
               </Button>
-              <Button onClick={() => void submitDecision()} loading={submitting}>
+              <Button
+                onClick={() =>
+                  decideMutation.mutate({
+                    id: active.item.id,
+                    decision: active.decision,
+                    note: decisionNote.trim() || undefined,
+                  })
+                }
+                loading={decideMutation.isPending}
+              >
                 Confirm {active.decision}
               </Button>
             </div>

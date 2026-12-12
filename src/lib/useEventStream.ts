@@ -1,10 +1,29 @@
 import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL, tokenStore } from '@/lib/http';
+
+export interface LiveSseEvent {
+  type: string;
+  payload: Record<string, unknown>;
+  at: string;
+}
+
+const EVENT_QUERY_KEYS: Record<string, string[][]> = {
+  'media.ready': [['courses']],
+  'governance.approval_requested': [['dashboard'], ['approvals'], ['verifications'], ['audit-logs']],
+  'governance.approval_decided': [['dashboard'], ['approvals'], ['courses'], ['students'], ['verifications'], ['audit-logs']],
+  'certificate.issued': [['dashboard'], ['certificates']],
+  'course.completed': [['dashboard'], ['certificates'], ['students']],
+  'submission.ai_grade_requested': [['assessments']],
+  'assessment.failed': [['assessments']],
+};
 
 export function useEventStream(
   enabled: boolean,
-  onEvent: (payload: string) => void,
+  onEvent?: (evt: LiveSseEvent) => void,
 ): void {
+  const queryClient = useQueryClient();
+
   useEffect(() => {
     if (!enabled) return;
     const token = tokenStore.getAccessToken();
@@ -31,8 +50,17 @@ export function useEventStream(
           const lines = buffer.split('\n');
           buffer = lines.pop() ?? '';
           for (const line of lines) {
-            if (line.startsWith('data:')) {
-              onEvent(line.slice(5).trim());
+            if (!line.startsWith('data:')) continue;
+            const raw = line.slice(5).trim();
+            try {
+              const parsed = JSON.parse(raw) as LiveSseEvent;
+              const keysToInvalidate = EVENT_QUERY_KEYS[parsed.type] || [['dashboard']];
+              for (const key of keysToInvalidate) {
+                void queryClient.invalidateQueries({ queryKey: key });
+              }
+              onEvent?.(parsed);
+            } catch {
+              // ignore non-JSON heartbeat
             }
           }
         }
@@ -43,5 +71,5 @@ export function useEventStream(
 
     void connect();
     return () => controller.abort();
-  }, [enabled, onEvent]);
+  }, [enabled, onEvent, queryClient]);
 }

@@ -1,38 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { BookOpen, CheckCircle2, FileCheck2, ShieldCheck, Users } from 'lucide-react';
-import { Badge, Button, Card, PageHeader, useToast } from '@/components/ui';
-import { backendApi, type AdminDashboardSummary } from '@/lib/backendApi';
-import { ApiError } from '@/lib/http';
+import { Badge, Button, Card, PageHeader } from '@/components/ui';
+import { backendApi } from '@/lib/backendApi';
 import { useAuth } from '@/store/AuthContext';
 
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
-  const toast = useToast();
-  const [data, setData] = useState<AdminDashboardSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setData(await backendApi.admin.getDashboard());
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load dashboard', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ['dashboard'],
+    queryFn: () => backendApi.admin.getDashboard(),
+  });
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Welcome, ${user?.fullName || 'Administrator'}`}
-        description={`Live operational overview for ${user?.organization?.name || 'your organization'}.`}
+        description={`Real-time operational overview for ${user?.organization?.name || 'your organization'}.`}
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={isFetching}>
             Refresh KPIs
           </Button>
         }

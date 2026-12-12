@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, BookOpen, Plus, Send, UploadCloud } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, SearchField, TextInput, useToast } from '@/components/ui';
 import { backendApi, type BackendCourse, type CourseAnalyticsSummary } from '@/lib/backendApi';
@@ -6,9 +7,8 @@ import { ApiError, uploadToPresignedUrl } from '@/lib/http';
 
 export default function BackendCoursesPage() {
   const toast = useToast();
-  const [courses, setCourses] = useState<BackendCourse[]>([]);
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
 
   // Create course form
   const [title, setTitle] = useState('');
@@ -22,23 +22,13 @@ export default function BackendCoursesPage() {
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [uploadingLessonId, setUploadingLessonId] = useState<string | null>(null);
 
-  const loadCourses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = query.trim()
-        ? await backendApi.courses.search(query.trim())
-        : await backendApi.admin.listOrgCourses();
-      setCourses(data);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load courses', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [query, toast]);
-
-  useEffect(() => {
-    void loadCourses();
-  }, [loadCourses]);
+  const { data: courses = [], isFetching: loading, refetch: loadCourses } = useQuery({
+    queryKey: ['courses', query.trim()],
+    queryFn: () =>
+      query.trim()
+        ? backendApi.courses.search(query.trim())
+        : backendApi.admin.listOrgCourses(),
+  });
 
   const selectCourse = async (courseId: string) => {
     try {
@@ -68,7 +58,7 @@ export default function BackendCoursesPage() {
       setSlug('');
       setDescription('');
       await selectCourse(created.id);
-      await loadCourses();
+      await queryClient.invalidateQueries({ queryKey: ['courses'] });
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to create course', 'danger');
     } finally {

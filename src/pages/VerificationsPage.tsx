@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FileCheck2, ShieldAlert } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
 import { backendApi, type PendingVerificationItem } from '@/lib/backendApi';
@@ -6,53 +7,35 @@ import { ApiError } from '@/lib/http';
 
 export default function VerificationsPage() {
   const toast = useToast();
-  const [items, setItems] = useState<PendingVerificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<PendingVerificationItem | null>(null);
   const [reason, setReason] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await backendApi.admin.listPendingVerifications();
-      setItems(data);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load pending verifications', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
+  const { data: items = [], isFetching, refetch } = useQuery({
+    queryKey: ['verifications'],
+    queryFn: () => backendApi.admin.listPendingVerifications(),
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const submitMutation = useMutation({
+    mutationFn: (vars: { id: string; reason?: string }) =>
+      backendApi.admin.requestApproveKyc(vars.id, vars.reason),
+    onSuccess: () => {
+      toast('KYC approval request sent to Super Admin vetting queue');
+      dialogRef.current?.close();
+      setSelected(null);
+      void queryClient.invalidateQueries({ queryKey: ['verifications'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => {
+      toast(err instanceof ApiError ? err.message : 'Failed to submit approval request', 'danger');
+    },
+  });
 
   const openReview = (item: PendingVerificationItem) => {
     setSelected(item);
     setReason('');
     dialogRef.current?.showModal();
-  };
-
-  const closeReview = () => {
-    dialogRef.current?.close();
-    setSelected(null);
-  };
-
-  const submitForApproval = async () => {
-    if (!selected) return;
-    setSubmitting(true);
-    try {
-      await backendApi.admin.requestApproveKyc(selected.id, reason.trim() || undefined);
-      toast('KYC approval request sent to Super Admin vetting queue');
-      closeReview();
-      await load();
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to submit approval request', 'danger');
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (
@@ -61,13 +44,13 @@ export default function VerificationsPage() {
         title="Identity & KYC Verification"
         description="Review learner identity documents from private S3 storage and submit vetted approvals to Super Admin."
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={isFetching}>
             Refresh queue
           </Button>
         }
       />
 
-      {items.length === 0 && !loading ? (
+      {items.length === 0 && !isFetching ? (
         <EmptyState
           icon={FileCheck2}
           title="No pending KYC verifications"
@@ -117,7 +100,7 @@ export default function VerificationsPage() {
                   {selected.documentType} · #{selected.documentNumber} (120s presigned S3 URL)
                 </p>
               </div>
-              <Button variant="ghost" size="small" onClick={closeReview}>
+              <Button variant="ghost" size="small" onClick={() => dialogRef.current?.close()}>
                 Close
               </Button>
             </div>
@@ -141,10 +124,13 @@ export default function VerificationsPage() {
             />
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="ghost" onClick={closeReview}>
+              <Button variant="ghost" onClick={() => dialogRef.current?.close()}>
                 Cancel
               </Button>
-              <Button onClick={() => void submitForApproval()} loading={submitting}>
+              <Button
+                onClick={() => submitMutation.mutate({ id: selected.id, reason: reason.trim() || undefined })}
+                loading={submitMutation.isPending}
+              >
                 Submit for Super Admin approval
               </Button>
             </div>

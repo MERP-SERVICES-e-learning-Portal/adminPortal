@@ -142,8 +142,8 @@ export default function AdminShell() {
   const name = user?.fullName || 'Administrator';
   const nav = useAdminNav();
 
-  useEventStream(Boolean(user), (payload) => {
-    toast(`Live event: ${payload}`, 'neutral');
+  useEventStream(Boolean(user), (evt) => {
+    toast(`Live sync: ${evt.type}`, 'neutral');
   });
 
   const groups: [string, typeof nav][] = [
