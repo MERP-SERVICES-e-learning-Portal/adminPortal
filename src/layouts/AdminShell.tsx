@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BarChart3, Bell, BookOpen, Building2, ChevronRight, ClipboardCheck, CreditCard,
-  LayoutDashboard, LogOut, Mail, Menu as MenuIcon, ScrollText, Settings, User as UserIcon, Users, Video, X,
+  Award, BarChart3, Bell, BookOpen, Bot, Building2, ChevronRight, ClipboardCheck, CreditCard,
+  FileCheck2, LayoutDashboard, LogOut, Mail, Menu as MenuIcon, ScrollText, Settings, ShieldCheck, User as UserIcon, Users, Video, X,
 } from 'lucide-react';
 import {
   AdminFooter, AppShell, Avatar, Badge, IconButton, Logo, Menu, NavItem, NavSection,
@@ -11,6 +11,8 @@ import {
 } from '@/components/ui';
 import { SignOutModal } from '@/components/AdminModals';
 import { focusables, useFocusTrap } from '@/lib/a11y';
+import { useEventStream } from '@/lib/useEventStream';
+import { useAuth } from '@/store/AuthContext';
 import { courseProgress, meetsCompletion, useStore, type Submission, type User } from '@/store/AdminStore';
 import { getCourseById, type Course } from '@/data/courses';
 import { findActivity } from '@/data/content';
@@ -18,7 +20,10 @@ import { SearchProvider, TopBarSearch } from '@/components/SearchPalette';
 
 export const ADMIN_NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/courses', icon: BookOpen, label: 'Courses' },
+  { to: '/courses', icon: BookOpen, label: 'Courses & S3 Media' },
+  { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
+  { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
   { to: '/students', icon: Users, label: 'Students' },
   { to: '/assignments', icon: ClipboardCheck, label: 'Assignments' },
   { to: '/live-classes', icon: Video, label: 'Live Classes' },
@@ -28,20 +33,23 @@ export const ADMIN_NAV = [
   { to: '/companies', icon: Building2, label: 'Companies' },
   { to: '/email-portal', icon: Mail, label: 'Email Portal' },
   { to: '/settings', icon: Settings, label: 'Settings' },
-  { to: '/audit', icon: ScrollText, label: 'Audit log' },
+  { to: '/audit', icon: ScrollText, label: 'Audit log', roles: ['SUPER_ADMIN'] },
 ];
 
 export function useAdminNav() {
   const { state } = useStore();
+  const { user: authUser } = useAuth();
   const pending = Object.values(state.tasks).filter((t) => t.status === 'submitted' || t.status === 'under_review').length;
   const pendingCompanies = (state.companies || []).filter((c) => c.status === 'pending_review').length;
-  return ADMIN_NAV.map((n) =>
-    n.to === '/assignments'
-      ? { ...n, badge: pending }
-      : n.to === '/companies'
-        ? { ...n, badge: pendingCompanies }
-        : n,
-  );
+  return ADMIN_NAV
+    .filter((n) => !n.roles || (authUser && n.roles.includes(authUser.role)))
+    .map((n) =>
+      n.to === '/assignments'
+        ? { ...n, badge: pending }
+        : n.to === '/companies'
+          ? { ...n, badge: pendingCompanies }
+          : n,
+    );
 }
 
 export function AdminDrawerTrigger() {
@@ -121,22 +129,28 @@ const SignOutModalCtx = createContext<() => void>(() => {});
 export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 
 export default function AdminShell() {
-  const { user, logout } = useStore();
+  const { user } = useStore();
+  const { user: authUser, logout: authLogout } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [signOutOpen, setSignOutOpen] = useState(false);
-  const name = user?.name || 'Admin';
+  const name = authUser?.fullName || user?.name || 'Admin';
   const nav = useAdminNav();
-  const groups: [string, typeof ADMIN_NAV][] = [
+
+  useEventStream(Boolean(authUser), (payload) => {
+    toast(`Live event: ${payload}`, 'neutral');
+  });
+
+  const groups: [string, typeof nav][] = [
     ['Overview', nav.slice(0, 1)],
-    ['Learning', nav.slice(1, 6)],
-    ['Business', nav.slice(6, 10)],
-    ['System', nav.slice(10)],
+    ['Governance & Learning', nav.filter((n) => ['/courses', '/verifications', '/approvals', '/automation', '/students', '/assignments', '/live-classes', '/certificates'].includes(n.to))],
+    ['Business', nav.filter((n) => ['/payments', '/reports', '/companies', '/email-portal'].includes(n.to))],
+    ['System', nav.filter((n) => ['/settings', '/audit'].includes(n.to))],
   ];
   const openSignOut = () => setSignOutOpen(true);
-  const confirmLogout = () => {
+  const confirmLogout = async () => {
     setSignOutOpen(false);
-    logout();
+    await authLogout();
     toast('You’ve been signed out', 'neutral');
     navigate('/login');
   };
@@ -173,11 +187,12 @@ export function AdminPage({ title, crumbs, heading, description, actions, eyebro
   title: ReactNode; crumbs?: { label: string; to?: string }[]; heading?: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; children: ReactNode;
 }) {
   const { state, user } = useStore();
+  const { user: authUser } = useAuth();
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const openSignOut = useSignOutPrompt();
   const unread = state.notifications.filter((n) => n.to === 'admin' && !n.read).length;
-  const name = user?.name || 'Admin';
+  const name = authUser?.fullName || user?.name || 'Admin';
 
   return (
     <>
@@ -194,9 +209,7 @@ export function AdminPage({ title, crumbs, heading, description, actions, eyebro
           <>
             <TopBarSearch />
             <span className="hidden h-5 w-px bg-line md:inline-block" aria-hidden />
-            <Badge tone="brand" dot className="max-xl:hidden">
-              {user?.adminLevel === 'super_admin' ? 'Super Admin' : 'Admin'}
-            </Badge>
+            <Badge tone="brand" dot className="max-xl:hidden">{authUser?.role || 'Admin'}</Badge>
             <IconButton icon={Bell} label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="subtle" to="/notifications" badge={unread > 0} />
             <ThemeToggle variant="icon" />
             <Menu

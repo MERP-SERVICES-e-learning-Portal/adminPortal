@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { safeStorage, uid } from '@/lib/utils';
 import { createAuditRecord } from '@/lib/tracker';
 import { sendTransactionalEmail } from '@/lib/email';
-import { lmsConnector } from '@/lib/lmsConnector';
 import {
   createOnboardingToken, isValidEmail, isValidPhone, maskEmail,
   sanitizeEmail, sanitizeMultilineText, sanitizeText,
@@ -13,7 +12,7 @@ import { CERTIFICATES, COURSE_CODE, type CertificateRecord } from '@/data/certif
 import type { AssignmentStatus, CourseStatus } from '@/lib/status';
 import type { LoginStepResult } from '@/lib/api';
 import type {
-  AdminLevel, AppNotification, AuditAction, AuditEntry, CompanyPartner, CompanyStatus,
+  AppNotification, AuditAction, AuditEntry, CompanyPartner, CompanyStatus,
   EmailAudience, EmailCampaign, EmailCampaignCategory, LiveClass,
   OnboardingInvite, OnboardingKind, Payment, Review, Settings, StoreState, Submission, User,
 } from '@/store/types';
@@ -112,8 +111,7 @@ function buildSeed(): State {
     courses,
     users: [
       { id: amaka, name: 'Amaka Obi', email: 'amaka@merp.academy', password: 'merp1234', role: 'student', verified: true, active: true, createdAt: iso(-120), phone: '+234 803 000 0000', bio: 'Aspiring product designer based in Lagos.' },
-      { id: 'u-admin', name: 'Tunde Adeyemi', email: 'admin@merp.academy', password: 'admin1234', role: 'admin', adminLevel: 'admin', department: 'Academy Operations', verified: true, active: true, createdAt: iso(-700), phone: '+234 809 123 4567', bio: 'Academy Operations Lead · MERP Academy' },
-      { id: 'u-superadmin', name: 'Chidi Nwankwo', email: 'superadmin@merp.academy', password: 'super1234', role: 'admin', adminLevel: 'super_admin', department: 'Executive Governance', verified: true, active: true, createdAt: iso(-800), phone: '+234 801 888 0001', bio: 'Super Administrator · Platform Governance & Oversight' },
+      { id: 'u-admin', name: 'Tunde Adeyemi', email: 'admin@merp.academy', password: 'admin1234', role: 'admin', verified: true, active: true, createdAt: iso(-700), phone: '+234 809 123 4567', bio: 'Academy Operations Lead · MERP Academy' },
     ],
     sessionUserId: null,
     pendingOtpEmail: null,
@@ -428,80 +426,6 @@ function useStoreValue() {
   const cancelOtp = useCallback(() => setState((s) => ({ ...s, pendingOtpEmail: null })), []);
   const logout = useCallback(() => setState((s) => ({ ...s, sessionUserId: null, pendingOtpEmail: null })), []);
 
-  const registerAdmin = useCallback(
-    (input: {
-      name: string;
-      email: string;
-      phone?: string;
-      department?: string;
-      password: string;
-      adminLevel: AdminLevel;
-      authCode?: string;
-    }): LoginStepResult => {
-      const name = sanitizeText(input.name, 120);
-      const email = sanitizeEmail(input.email);
-      const phone = input.phone ? sanitizeText(input.phone, 30) : undefined;
-      const department = input.department ? sanitizeText(input.department, 80) : undefined;
-      if (!name) return fail('Enter your full name.');
-      if (!isValidEmail(email)) return fail('Enter a valid work email address.');
-      if (input.password.length < 8) return fail('Password must be at least 8 characters.');
-      if (state.users.some((u) => u.email.toLowerCase() === email)) {
-        return fail('An account with this work email already exists.');
-      }
-      if (input.adminLevel === 'super_admin') {
-        const code = (input.authCode || '').trim().toUpperCase();
-        if (!code || !code.startsWith('MERP-')) {
-          return fail('Enter a valid Super Admin authorization code (e.g. MERP-SUPER-2026).');
-        }
-      }
-
-      const newUser: User = {
-        id: uid('u'),
-        name,
-        email,
-        password: input.password,
-        role: 'admin',
-        adminLevel: input.adminLevel,
-        department: department || (input.adminLevel === 'super_admin' ? 'Executive Governance' : 'Academy Operations'),
-        verified: true,
-        active: true,
-        createdAt: now(),
-        phone,
-        bio: `${input.adminLevel === 'super_admin' ? 'Super Administrator' : 'Administrator'} · ${department || 'MERP Academy'}`,
-      };
-
-      setState((s) => {
-        const next: State = {
-          ...s,
-          users: [newUser, ...s.users],
-          sessionUserId: s.settings.requireAdminOtp ? null : newUser.id,
-          pendingOtpEmail: s.settings.requireAdminOtp ? newUser.email : null,
-        };
-        return audit(
-          next,
-          {
-            action: 'user.activated',
-            target: `${newUser.name} (${newUser.adminLevel === 'super_admin' ? 'Super Admin' : 'Admin'})`,
-            link: '/profile',
-          },
-          newUser.name,
-        );
-      });
-
-      if (state.settings.requireAdminOtp) {
-        dispatchEmail(newUser.email, 'admin.otp', {
-          name: newUser.name,
-          academy: state.settings.platformName,
-          code: '123456',
-        });
-        return { ok: true, requiresOtp: true, email: newUser.email };
-      }
-
-      return { ok: true, requiresOtp: false, data: newUser };
-    },
-    [state.users, state.settings.requireAdminOtp, state.settings.platformName],
-  );
-
   const requestReset = useCallback((email: string) => {
     const clean = email.trim().toLowerCase();
     setState((s) => ({ ...s, resetEmail: clean }));
@@ -565,13 +489,6 @@ function useStoreValue() {
           reviewer,
         });
       }
-      lmsConnector.emit('submission.reviewed', reviewer, {
-        submissionId: sub.id,
-        userId: sub.userId,
-        courseId: sub.courseId,
-        decision: review.decision,
-        score: review.score,
-      });
       return audit(next, { action: review.decision === 'approved' ? 'review.approved' : 'review.revision', target: `${student?.name || 'Student'} · ${ref?.activity.title}`, detail: `Score ${review.score}/${review.maxScore}`, link: `/assignments/${sub.id}` }, reviewer);
     });
   }, []);
@@ -590,14 +507,6 @@ function useStoreValue() {
       if (prev.price !== course.price) next = audit(next, { action: 'course.price', target: course.title, detail: `₦${prev.price.toLocaleString()} → ₦${course.price.toLocaleString()}`, link });
       if (prev.status !== course.status) next = audit(next, { action: 'course.status', target: course.title, detail: `${prev.status} → ${course.status}`, link });
       if (prev.price === course.price && prev.status === course.status) next = audit(next, { action: 'course.updated', target: course.title, link });
-      const actor = s.users.find((u) => u.id === s.sessionUserId)?.name || 'Admin';
-      lmsConnector.emit(course.status === 'published' ? 'curriculum.published' : 'course.synced', actor, {
-        courseId: course.id,
-        slug: course.slug,
-        status: course.status,
-        modulesCount: course.modules.length,
-        toolsCount: course.tools?.length || 0,
-      });
       return next;
     });
     return course.id;
@@ -608,8 +517,6 @@ function useStoreValue() {
       const prev = s.courses.find((c) => c.id === courseId);
       if (!prev || prev.status === status) return s;
       const next = { ...s, courses: s.courses.map((c) => (c.id === courseId ? { ...c, status } : c)) };
-      const actor = s.users.find((u) => u.id === s.sessionUserId)?.name || 'Admin';
-      lmsConnector.emit('course.synced', actor, { courseId, slug: prev.slug, status });
       return audit(next, { action: 'course.status', target: prev.title, detail: `${prev.status} → ${status}`, link: `/courses/${courseId}` });
     });
   }, []);
@@ -725,15 +632,6 @@ function useStoreValue() {
       const actor = user?.name || 'Administrator';
       const course = state.courses.find((c) => c.id === input.courseId);
       const targetUser = input.userId ? state.users.find((u) => u.id === input.userId) : undefined;
-      lmsConnector.emit('learner.followup_sent', actor, {
-        courseId: input.courseId,
-        courseTitle: course?.title,
-        userId: input.userId || 'stalled_cohort',
-        recipientName: targetUser?.name || 'Stalled learners',
-        subject: input.subject,
-        message: input.message,
-        channel: input.channel,
-      });
       if (input.channel === 'email_and_lms' && targetUser?.email) {
         sendTransactionalEmail({
           to: targetUser.email,
@@ -850,14 +748,6 @@ function useStoreValue() {
         );
       });
 
-      lmsConnector.emit('company.onboarded', partner.contactName, {
-        companyId: partner.id,
-        referenceCode: partner.referenceCode,
-        kind: partner.kind,
-        seatsRequested: partner.seatsRequested,
-        courseIds: partner.courseIds,
-      });
-
       return { ok: true, data: partner };
     },
     [],
@@ -871,8 +761,6 @@ function useStoreValue() {
         ...s,
         companies: s.companies.map((c) => (c.id === companyId ? { ...c, status } : c)),
       };
-      const actor = s.users.find((u) => u.id === s.sessionUserId)?.name || 'Administrator';
-      lmsConnector.emit('company.status_changed', actor, { companyId, name: target.name, status });
       return audit(next, {
         action: 'company.status',
         target: target.name,
@@ -947,20 +835,13 @@ function useStoreValue() {
         );
       });
 
-      lmsConnector.emit('email.campaign_sent', sender, {
-        campaignId: campaign.id,
-        category: campaign.category,
-        audience: campaign.audience,
-        recipientCount: campaign.recipientCount,
-      });
-
       return { ok: true, data: campaign };
     },
     [user?.name],
   );
 
   return {
-    state, user, login, registerAdmin, verifyAdminOtp, resendAdminOtp, cancelOtp, logout, requestReset, resetPassword,
+    state, user, login, verifyAdminOtp, resendAdminOtp, cancelOtp, logout, requestReset, resetPassword,
     updateProfile, changePassword,
     markUnderReview, reviewSubmission, markRead, markAllRead, resetDemo,
     saveCourse, setCourseStatus, activityHasRecords, setUserActive, sendLearnerFollowUp,

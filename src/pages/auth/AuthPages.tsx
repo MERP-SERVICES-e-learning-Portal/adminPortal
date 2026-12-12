@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Building2, Check, Eye, EyeOff, KeyRound, Lock, Mail, MailCheck, Phone, RotateCcw, Shield, ShieldAlert, ShieldCheck, User as UserIcon } from 'lucide-react';
-import { Button, OTPInput, Select, Stack, TextInput, useToast } from '@/components/ui';
+import { ArrowLeft, Building2, Check, Eye, EyeOff, KeyRound, Lock, Mail, MailCheck, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Button, Stack, TextInput, useToast } from '@/components/ui';
 import AuthShell from '@/layouts/AuthShell';
-import { useStore, type AdminLevel } from '@/store/AdminStore';
+import { useAuth } from '@/store/AuthContext';
+import { useStore } from '@/store/AdminStore';
+import { ApiError } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
@@ -114,415 +116,90 @@ function PasswordRequirements({ pw }: { pw: string }) {
 
 /* ------------------------------------------------------------------ */
 export function Login() {
-  const { state, login, verifyAdminOtp, resendAdminOtp, cancelOtp, user } = useStore();
+  const { user, login } = useAuth();
   const [params] = useSearchParams();
   const next = params.get('next');
   const navigate = useNavigate();
   const toast = useToast();
 
+  const [organizationSlug, setOrganizationSlug] = useState('merp-services');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
+  const [errors, setErrors] = useState<{
+    organizationSlug?: string;
+    email?: string;
+    password?: string;
+    form?: string;
+  }>({});
   const [loading, setLoading] = useState(false);
 
-  const [otp, setOtp] = useState('');
-  const [otpError, setOtpError] = useState<string>();
-  const [cooldown, setCooldown] = useState(0);
+  if (user && user.role !== 'STUDENT') return <Navigate to={next || '/'} replace />;
 
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [cooldown]);
-
-  if (user?.role === 'admin') return <Navigate to={next || '/'} replace />;
-
-  const isOtpStep = !!state.pendingOtpEmail;
-
-  const submitCredentials = (e: FormEvent) => {
+  const submitCredentials = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
+    if (!organizationSlug.trim()) errs.organizationSlug = 'Enter your organization slug.';
     if (!emailOk(email)) errs.email = 'Enter a valid email address.';
     if (!password) errs.password = 'Enter your password.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
+
     setLoading(true);
-    setTimeout(() => {
-      const r = login(email, password);
+    try {
+      const profile = await login(organizationSlug.trim(), email.trim(), password);
+      toast(`Welcome back, ${profile.fullName.split(' ')[0]}`);
+      navigate(next || '/', { replace: true });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Unable to sign in. Check your credentials.';
+      setErrors({ form: msg });
+    } finally {
       setLoading(false);
-      if (!r.ok) {
-        setErrors({ form: r.error });
-        return;
-      }
-      if (r.requiresOtp) {
-        setOtp('');
-        setOtpError(undefined);
-        setCooldown(30);
-        toast('Verification code sent to your email', 'neutral');
-        return;
-      }
-      if (r.data) {
-        toast(`Welcome back, ${r.data.name.split(' ')[0]}`);
-        navigate(next || '/', { replace: true });
-      }
-    }, 250);
-  };
-
-  const submitOtp = (codeToCheck = otp) => {
-    if (codeToCheck.trim().length !== 6) {
-      setOtpError('Enter the 6-digit verification code.');
-      return;
     }
-    const r = verifyAdminOtp(codeToCheck);
-    if (!r.ok) {
-      setOtpError(r.error);
-      return;
-    }
-    toast(`Welcome back, ${r.data!.name.split(' ')[0]}`);
-    navigate(next || '/', { replace: true });
-  };
-
-  const fillCredentials = (tier: AdminLevel) => {
-    if (tier === 'super_admin') {
-      setEmail('superadmin@merp.academy');
-      setPassword('super1234');
-    } else {
-      setEmail('admin@merp.academy');
-      setPassword('admin1234');
-    }
-    setErrors({});
   };
 
   return (
     <AuthShell
-      badgeLabel={isOtpStep ? '2-step verification' : 'Authorized team access'}
+      badgeLabel="Authorized portal access"
       badgeIcon={ShieldCheck}
-      title={isOtpStep ? 'Enter verification code' : 'Welcome back'}
-      subtitle={
-        isOtpStep ? (
-          <>We sent a 6-digit security code to <span className="font-medium text-fg">{state.pendingOtpEmail}</span>.</>
-        ) : (
-          'Sign in to manage courses, students, and academy operations.'
-        )
-      }
-      footer={
-        isOtpStep ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
-            <button
-              type="button"
-              onClick={() => { cancelOtp(); setOtp(''); setOtpError(undefined); }}
-              className="inline-flex items-center gap-1.5 font-medium text-fg-link hover:underline"
-            >
-              <ArrowLeft size={13} aria-hidden /> Use another account
-            </button>
-            <button
-              type="button"
-              onClick={() => { setOtp('123456'); setOtpError(undefined); }}
-              className="font-medium text-fg-secondary hover:text-fg"
-            >
-              Test code: 123456
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
-            <span className="text-fg-secondary">
-              Need access?{' '}
-              <Link to="/signup" className="font-medium text-fg-link hover:underline">
-                Create admin account
-              </Link>
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-fg-tertiary">Quick fill:</span>
-              <button
-                type="button"
-                onClick={() => fillCredentials('admin')}
-                className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-fg-secondary transition hover:border-line-focus/40 hover:text-fg"
-              >
-                Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => fillCredentials('super_admin')}
-                className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-fg-brand transition hover:border-line-focus/40"
-              >
-                Super Admin
-              </button>
-            </div>
-          </div>
-        )
-      }
+      title="Sign in to MERP Portal"
+      subtitle="Authenticate with your organization workspace credentials."
     >
-      <Stepper step={isOtpStep ? 2 : 1} labels={['Credentials', 'Verification code']} />
-
-      {isOtpStep ? (
-        <form
-          onSubmit={(e) => { e.preventDefault(); submitOtp(); }}
-          noValidate
-          className="animate-fade-up"
-        >
-          <Stack gap="md">
-            <div>
-              <OTPInput
-                value={otp}
-                error={!!otpError}
-                onChange={(v) => {
-                  setOtp(v);
-                  setOtpError(undefined);
-                  if (v.length === 6) submitOtp(v);
-                }}
-              />
-              {otpError && (
-                <p className="mt-2 text-caption text-fg-danger" role="alert">
-                  {otpError}
-                </p>
-              )}
-            </div>
-
-            <Button type="submit" size="large" fullWidth>
-              Verify & sign in
-            </Button>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="small"
-                icon={RotateCcw}
-                disabled={cooldown > 0}
-                onClick={() => {
-                  resendAdminOtp();
-                  setCooldown(30);
-                  toast('New verification code sent', 'neutral');
-                }}
-              >
-                {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
-              </Button>
-              <span className="text-caption text-fg-tertiary">Expires in 10 min</span>
-            </div>
-          </Stack>
-        </form>
-      ) : (
-        <form onSubmit={submitCredentials} noValidate>
-          <Stack gap="md">
-            {errors.form && (
-              <p className="rounded-md bg-tint-danger px-3.5 py-2.5 text-body-md text-fg-danger animate-fade-up" role="alert">
-                {errors.form}
-              </p>
-            )}
-            <TextInput
-              label="Work email"
-              type="email"
-              autoComplete="email"
-              leadingIcon={Mail}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={errors.email}
-              placeholder="admin@merp.academy"
-            />
-            <div>
-              <PasswordField value={password} onChange={setPassword} error={errors.password} />
-              <div className="mt-2 text-right">
-                <Link to="/forgot-password" className="text-label-md text-fg-link transition hover:underline">
-                  Forgot password?
-                </Link>
-              </div>
-            </div>
-            <Button type="submit" size="large" fullWidth loading={loading}>
-              Continue
-            </Button>
-          </Stack>
-        </form>
-      )}
-    </AuthShell>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-export function SignUp() {
-  const { registerAdmin, user } = useStore();
-  const navigate = useNavigate();
-  const toast = useToast();
-
-  const [adminLevel, setAdminLevel] = useState<AdminLevel>('admin');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [department, setDepartment] = useState('Academy Operations');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [authCode, setAuthCode] = useState('');
-  const [err, setErr] = useState<string>();
-  const [loading, setLoading] = useState(false);
-
-  if (user?.role === 'admin') return <Navigate to="/" replace />;
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (password.length < 8) {
-      setErr('Password must be at least 8 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErr('Passwords do not match.');
-      return;
-    }
-    setLoading(true);
-    window.setTimeout(() => {
-      const r = registerAdmin({
-        name,
-        email,
-        phone,
-        department,
-        password,
-        adminLevel,
-        authCode,
-      });
-      setLoading(false);
-      if (!r.ok) {
-        setErr(r.error);
-        return;
-      }
-      if (r.requiresOtp) {
-        toast('Account created — enter the 6-digit verification code', 'neutral');
-        navigate('/login', { replace: true });
-        return;
-      }
-      toast(`Welcome to MERP Academy, ${name.split(' ')[0]}`);
-      navigate('/', { replace: true });
-    }, 250);
-  };
-
-  return (
-    <AuthShell
-      size="lg"
-      badgeLabel="Administrator onboarding"
-      badgeIcon={ShieldCheck}
-      title="Create admin account"
-      subtitle="Register as an Academy Administrator or Super Administrator with full governance oversight."
-      footer={
-        <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
-          <span className="text-fg-secondary">
-            Already have an account?{' '}
-            <Link to="/login" className="font-medium text-fg-link hover:underline">
-              Sign in
-            </Link>
-          </span>
-          <span className="text-fg-tertiary">Protected by 2-step OTP</span>
-        </div>
-      }
-    >
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={(e) => void submitCredentials(e)} noValidate>
         <Stack gap="md">
-          {err && (
+          {errors.form && (
             <p className="rounded-md bg-tint-danger px-3.5 py-2.5 text-body-md text-fg-danger animate-fade-up" role="alert">
-              {err}
+              {errors.form}
             </p>
           )}
-
-          {/* Role Tier Selector */}
+          <TextInput
+            label="Organization workspace"
+            type="text"
+            leadingIcon={Building2}
+            value={organizationSlug}
+            onChange={(e) => setOrganizationSlug(e.target.value)}
+            error={errors.organizationSlug}
+            placeholder="merp-services"
+          />
+          <TextInput
+            label="Work email"
+            type="email"
+            autoComplete="email"
+            leadingIcon={Mail}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
+            placeholder="you@organization.com"
+          />
           <div>
-            <p className="mb-2 text-label-md text-fg">Access tier</p>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {[
-                { id: 'admin' as const, title: 'Administrator', desc: 'Courses, learners & reviews', icon: UserIcon },
-                { id: 'super_admin' as const, title: 'Super Admin', desc: 'Full governance & oversight', icon: Shield },
-              ].map(({ id, title, desc, icon: Icon }) => {
-                const active = adminLevel === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => { setAdminLevel(id); setErr(undefined); }}
-                    className={cn(
-                      'flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all',
-                      active ? 'border-line-focus bg-brand-subtle shadow-xs' : 'border-line bg-surface/50 hover:border-line-strong',
-                    )}
-                  >
-                    <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', active ? 'bg-action-primary text-fg-onbrand' : 'bg-subtle text-icon-secondary')}>
-                      <Icon size={15} aria-hidden />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-label-md text-fg">{title}</p>
-                      <p className="text-[11px] leading-tight text-fg-secondary">{desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
+            <PasswordField value={password} onChange={setPassword} error={errors.password} />
+            <div className="mt-2 text-right">
+              <Link to="/forgot-password" className="text-label-md text-fg-link transition hover:underline">
+                Forgot password?
+              </Link>
             </div>
           </div>
-
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <TextInput
-              label="Full name"
-              leadingIcon={UserIcon}
-              value={name}
-              onChange={(e) => { setName(e.target.value); setErr(undefined); }}
-              placeholder="e.g. Chidi Nwankwo"
-            />
-            <TextInput
-              label="Work email"
-              type="email"
-              leadingIcon={Mail}
-              value={email}
-              onChange={(e) => { setEmail(e.target.value); setErr(undefined); }}
-              placeholder="name@merp.academy"
-            />
-          </div>
-
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <TextInput
-              label="Phone number"
-              optional
-              leadingIcon={Phone}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+234 800 000 0000"
-            />
-            <Select
-              label="Department"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              options={[
-                { value: 'Academy Operations', label: 'Academy Operations' },
-                { value: 'Executive Governance', label: 'Executive Governance' },
-                { value: 'Curriculum & Mentorship', label: 'Curriculum & Mentorship' },
-                { value: 'Corporate Partnerships', label: 'Corporate Partnerships' },
-              ]}
-            />
-          </div>
-
-          {adminLevel === 'super_admin' && (
-            <TextInput
-              label="Super Admin authorization code"
-              leadingIcon={Building2}
-              value={authCode}
-              onChange={(e) => { setAuthCode(e.target.value); setErr(undefined); }}
-              placeholder="MERP-SUPER-2026"
-              helper="Issued by the organization owner (prefix MERP-)."
-            />
-          )}
-
-          <div>
-            <div className="grid gap-3.5 sm:grid-cols-2">
-              <PasswordField
-                label="Password"
-                value={password}
-                onChange={(v) => { setPassword(v); setErr(undefined); }}
-                autoComplete="new-password"
-              />
-              <PasswordField
-                label="Confirm password"
-                value={confirmPassword}
-                onChange={(v) => { setConfirmPassword(v); setErr(undefined); }}
-                autoComplete="new-password"
-                error={confirmPassword && password !== confirmPassword ? 'Passwords do not match' : undefined}
-              />
-            </div>
-            <PasswordRequirements pw={password} />
-          </div>
-
           <Button type="submit" size="large" fullWidth loading={loading}>
-            {adminLevel === 'super_admin' ? 'Create Super Admin account' : 'Create Administrator account'}
+            Sign in
           </Button>
         </Stack>
       </form>

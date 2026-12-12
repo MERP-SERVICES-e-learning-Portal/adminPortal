@@ -3,12 +3,15 @@ import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from '
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
 import { RequireAdmin } from '@/pages/auth/RequireAdmin';
-import { ForgotPassword, Login, ResetPassword, SignUp } from '@/pages/auth/AuthPages';
+import { ForgotPassword, Login, ResetPassword } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
-const CoursesPage = lazy(() => import('@/pages/CoursesPage'));
+const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
 const CourseEditor = lazy(() => import('@/pages/CoursesPage').then((m) => ({ default: m.CourseEditor })));
+const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
+const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
+const AutomationPage = lazy(() => import('@/pages/AutomationPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const StudentDetailPage = lazy(() => import('@/pages/StudentsPage').then((m) => ({ default: m.AdminStudentDetail })));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
@@ -47,7 +50,6 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: '/login', element: <Login /> },
-      { path: '/signup', element: <SignUp /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       { path: '/reset-password', element: <ResetPassword /> },
       { path: '/onboard', element: withSuspense(<OnboardingFormPage />) },
@@ -60,6 +62,9 @@ const router = createBrowserRouter([
           { path: 'courses', element: withSuspense(<CoursesPage />) },
           { path: 'courses/new', element: withSuspense(<CourseEditor key="new" />) },
           { path: 'courses/:courseId', element: withSuspense(<CourseEditor />) },
+          { path: 'verifications', element: withSuspense(<VerificationsPage />) },
+          { path: 'approvals', element: withSuspense(<ApprovalsPage />) },
+          { path: 'automation', element: withSuspense(<AutomationPage />) },
           { path: 'students', element: withSuspense(<StudentsPage />) },
           { path: 'students/:studentId', element: withSuspense(<StudentDetailPage />) },
           { path: 'assignments', element: withSuspense(<AssignmentsPage />) },

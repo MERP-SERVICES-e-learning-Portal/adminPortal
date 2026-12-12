@@ -170,9 +170,7 @@ export default function ProfilePage() {
                 <div className="min-w-0 pb-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="truncate text-h2 text-fg">{me?.name || 'Administrator'}</h1>
-                    <Badge tone="brand" icon={BadgeCheck}>
-                      {me?.adminLevel === 'super_admin' ? 'Super Administrator' : 'Administrator'}
-                    </Badge>
+                    <Badge tone="brand" icon={BadgeCheck}>Administrator</Badge>
                     {otpEnabled ? (
                       <Badge tone="success" icon={ShieldCheck}>2-Step Protected</Badge>
                     ) : (
