@@ -13,7 +13,7 @@ import { CERTIFICATES, COURSE_CODE, type CertificateRecord } from '@/data/certif
 import type { AssignmentStatus, CourseStatus } from '@/lib/status';
 import type { LoginStepResult } from '@/lib/api';
 import type {
-  AppNotification, AuditAction, AuditEntry, CompanyPartner, CompanyStatus,
+  AdminLevel, AppNotification, AuditAction, AuditEntry, CompanyPartner, CompanyStatus,
   EmailAudience, EmailCampaign, EmailCampaignCategory, LiveClass,
   OnboardingInvite, OnboardingKind, Payment, Review, Settings, StoreState, Submission, User,
 } from '@/store/types';
@@ -112,7 +112,8 @@ function buildSeed(): State {
     courses,
     users: [
       { id: amaka, name: 'Amaka Obi', email: 'amaka@merp.academy', password: 'merp1234', role: 'student', verified: true, active: true, createdAt: iso(-120), phone: '+234 803 000 0000', bio: 'Aspiring product designer based in Lagos.' },
-      { id: 'u-admin', name: 'Tunde Adeyemi', email: 'admin@merp.academy', password: 'admin1234', role: 'admin', verified: true, active: true, createdAt: iso(-700), phone: '+234 809 123 4567', bio: 'Academy Operations Lead · MERP Academy' },
+      { id: 'u-admin', name: 'Tunde Adeyemi', email: 'admin@merp.academy', password: 'admin1234', role: 'admin', adminLevel: 'admin', department: 'Academy Operations', verified: true, active: true, createdAt: iso(-700), phone: '+234 809 123 4567', bio: 'Academy Operations Lead · MERP Academy' },
+      { id: 'u-superadmin', name: 'Chidi Nwankwo', email: 'superadmin@merp.academy', password: 'super1234', role: 'admin', adminLevel: 'super_admin', department: 'Executive Governance', verified: true, active: true, createdAt: iso(-800), phone: '+234 801 888 0001', bio: 'Super Administrator · Platform Governance & Oversight' },
     ],
     sessionUserId: null,
     pendingOtpEmail: null,
@@ -426,6 +427,80 @@ function useStoreValue() {
 
   const cancelOtp = useCallback(() => setState((s) => ({ ...s, pendingOtpEmail: null })), []);
   const logout = useCallback(() => setState((s) => ({ ...s, sessionUserId: null, pendingOtpEmail: null })), []);
+
+  const registerAdmin = useCallback(
+    (input: {
+      name: string;
+      email: string;
+      phone?: string;
+      department?: string;
+      password: string;
+      adminLevel: AdminLevel;
+      authCode?: string;
+    }): LoginStepResult => {
+      const name = sanitizeText(input.name, 120);
+      const email = sanitizeEmail(input.email);
+      const phone = input.phone ? sanitizeText(input.phone, 30) : undefined;
+      const department = input.department ? sanitizeText(input.department, 80) : undefined;
+      if (!name) return fail('Enter your full name.');
+      if (!isValidEmail(email)) return fail('Enter a valid work email address.');
+      if (input.password.length < 8) return fail('Password must be at least 8 characters.');
+      if (state.users.some((u) => u.email.toLowerCase() === email)) {
+        return fail('An account with this work email already exists.');
+      }
+      if (input.adminLevel === 'super_admin') {
+        const code = (input.authCode || '').trim().toUpperCase();
+        if (!code || !code.startsWith('MERP-')) {
+          return fail('Enter a valid Super Admin authorization code (e.g. MERP-SUPER-2026).');
+        }
+      }
+
+      const newUser: User = {
+        id: uid('u'),
+        name,
+        email,
+        password: input.password,
+        role: 'admin',
+        adminLevel: input.adminLevel,
+        department: department || (input.adminLevel === 'super_admin' ? 'Executive Governance' : 'Academy Operations'),
+        verified: true,
+        active: true,
+        createdAt: now(),
+        phone,
+        bio: `${input.adminLevel === 'super_admin' ? 'Super Administrator' : 'Administrator'} · ${department || 'MERP Academy'}`,
+      };
+
+      setState((s) => {
+        const next: State = {
+          ...s,
+          users: [newUser, ...s.users],
+          sessionUserId: s.settings.requireAdminOtp ? null : newUser.id,
+          pendingOtpEmail: s.settings.requireAdminOtp ? newUser.email : null,
+        };
+        return audit(
+          next,
+          {
+            action: 'user.activated',
+            target: `${newUser.name} (${newUser.adminLevel === 'super_admin' ? 'Super Admin' : 'Admin'})`,
+            link: '/profile',
+          },
+          newUser.name,
+        );
+      });
+
+      if (state.settings.requireAdminOtp) {
+        dispatchEmail(newUser.email, 'admin.otp', {
+          name: newUser.name,
+          academy: state.settings.platformName,
+          code: '123456',
+        });
+        return { ok: true, requiresOtp: true, email: newUser.email };
+      }
+
+      return { ok: true, requiresOtp: false, data: newUser };
+    },
+    [state.users, state.settings.requireAdminOtp, state.settings.platformName],
+  );
 
   const requestReset = useCallback((email: string) => {
     const clean = email.trim().toLowerCase();
@@ -885,7 +960,7 @@ function useStoreValue() {
   );
 
   return {
-    state, user, login, verifyAdminOtp, resendAdminOtp, cancelOtp, logout, requestReset, resetPassword,
+    state, user, login, registerAdmin, verifyAdminOtp, resendAdminOtp, cancelOtp, logout, requestReset, resetPassword,
     updateProfile, changePassword,
     markUnderReview, reviewSubmission, markRead, markAllRead, resetDemo,
     saveCourse, setCourseStatus, activityHasRecords, setUserActive, sendLearnerFollowUp,

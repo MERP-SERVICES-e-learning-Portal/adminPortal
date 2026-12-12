@@ -3,6 +3,7 @@ import type { Course } from '@/data/courses';
 import type { CertificateRecord } from '@/data/certificates';
 
 export type Role = 'student' | 'admin';
+export type AdminLevel = 'admin' | 'super_admin';
 
 export type User = {
   id: string;
@@ -10,6 +11,8 @@ export type User = {
   email: string;
   password: string;
   role: Role;
+  adminLevel?: AdminLevel;
+  department?: string;
   verified: boolean;
   active: boolean;
   createdAt: string;

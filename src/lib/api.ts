@@ -1,5 +1,5 @@
 import type {
-  ApiResult, CompanyPartner, CompanyStatus, CourseStatus, EmailAudience,
+  AdminLevel, ApiResult, CompanyPartner, CompanyStatus, CourseStatus, EmailAudience,
   EmailCampaign, EmailCampaignCategory, LiveClass, OnboardingInvite, OnboardingKind, Settings, User,
 } from '@/store/types';
 import type { Course } from '@/data/courses';
@@ -16,6 +16,15 @@ export type LoginStepResult =
 export interface AdminApi {
   // Auth & 2-Step OTP
   login(email: string, password: string): LoginStepResult;
+  registerAdmin(input: {
+    name: string;
+    email: string;
+    phone?: string;
+    department?: string;
+    password: string;
+    adminLevel: AdminLevel;
+    authCode?: string;
+  }): LoginStepResult;
   verifyAdminOtp(code: string): ApiResult<User>;
   resendAdminOtp(): void;
   cancelOtp(): void;

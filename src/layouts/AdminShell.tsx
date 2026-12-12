@@ -194,7 +194,9 @@ export function AdminPage({ title, crumbs, heading, description, actions, eyebro
           <>
             <TopBarSearch />
             <span className="hidden h-5 w-px bg-line md:inline-block" aria-hidden />
-            <Badge tone="brand" dot className="max-xl:hidden">Admin</Badge>
+            <Badge tone="brand" dot className="max-xl:hidden">
+              {user?.adminLevel === 'super_admin' ? 'Super Admin' : 'Admin'}
+            </Badge>
             <IconButton icon={Bell} label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="subtle" to="/notifications" badge={unread > 0} />
             <ThemeToggle variant="icon" />
             <Menu

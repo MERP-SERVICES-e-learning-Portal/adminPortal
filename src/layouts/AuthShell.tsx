@@ -14,6 +14,7 @@ export default function AuthShell({
   subtitle,
   badgeLabel = 'Authorized team access',
   badgeIcon: BadgeIcon = ShieldCheck,
+  size = 'md',
   children,
   footer,
 }: {
@@ -21,9 +22,11 @@ export default function AuthShell({
   subtitle?: ReactNode;
   badgeLabel?: string;
   badgeIcon?: typeof ShieldCheck;
+  size?: 'md' | 'lg';
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const maxWidth = size === 'lg' ? 'max-w-[580px]' : 'max-w-[460px]';
   return (
     <div className="grid min-h-dvh bg-app lg:grid-cols-[1fr_minmax(0,520px)] xl:grid-cols-[1fr_minmax(0,600px)]">
       <SkipLink />
@@ -37,7 +40,7 @@ export default function AuthShell({
           <ThemeToggle variant="icon" />
         </header>
 
-        <main id="main" tabIndex={-1} className="mx-auto my-6 w-full max-w-[440px] outline-none focus-visible:shadow-none sm:my-10">
+        <main id="main" tabIndex={-1} className={`mx-auto my-6 w-full ${maxWidth} outline-none focus-visible:shadow-none sm:my-10`}>
           <div className="rounded-xl border border-line bg-canvas p-5 shadow-md transition-shadow duration-300 hover:shadow-float animate-fade-up sm:p-8">
             <div className="mb-6">
               <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-subtle px-2.5 py-1 text-label-sm text-fg-brand">
@@ -63,7 +66,7 @@ export default function AuthShell({
           </div>
         </main>
 
-        <footer className="mx-auto flex w-full max-w-[440px] flex-wrap items-center justify-between gap-2 text-caption text-fg-tertiary">
+        <footer className={`mx-auto flex w-full ${maxWidth} flex-wrap items-center justify-between gap-2 text-caption text-fg-tertiary`}>
           <span>© {new Date().getFullYear()} MERP Academy</span>
           <span className="inline-flex items-center gap-1">
             <Lock size={11} aria-hidden /> Private leadership portal
