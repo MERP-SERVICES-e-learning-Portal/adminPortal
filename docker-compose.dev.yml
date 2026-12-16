@@ -1,0 +1,26 @@
+name: merp-admin-dev
+
+services:
+  web:
+    container_name: merp-admin-dev
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "${DEV_PORT:-5173}:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_API_TARGET: ${VITE_API_TARGET:-http://host.docker.internal:3000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    init: true
+    networks:
+      - merp-dev-net
+
+networks:
+  merp-dev-net:
+    driver: bridge
