@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, FileCheck2,
+  Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, FileCheck2,
   LayoutDashboard, LogOut, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, Users, X,
 } from 'lucide-react';
 import {
@@ -20,6 +20,7 @@ export const ADMIN_NAV = [
   { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI' },
   { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/engagement', icon: BellRing, label: 'Engagement & Mail' },
   { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
   { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
@@ -151,7 +152,7 @@ export default function AdminShell() {
     ['Overview', nav.filter((n) => n.to === '/')],
     [
       'Learning & Governance',
-      nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates', '/commerce'].includes(n.to)),
+      nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates', '/engagement', '/commerce'].includes(n.to)),
     ],
     [
       'Super Admin & Ops',

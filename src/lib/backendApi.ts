@@ -191,6 +191,31 @@ export interface SubmissionItem {
   } | null;
 }
 
+export interface AtRiskEnrollmentItem {
+  id: string;
+  userId: string;
+  courseId: string;
+  status: string;
+  progressPct: number;
+  lastActivityAt: string;
+  lastNudgedAt?: string | null;
+  engagementTier: number;
+  engagementRisk: 'HEALTHY' | 'WARNING' | 'AT_RISK' | 'CRITICAL';
+  user: { id: string; fullName: string; email: string };
+  course: { id: string; title: string };
+}
+
+export interface EmailDeliveryLogItem {
+  id: string;
+  recipient: string;
+  subject: string;
+  category: string;
+  status: 'QUEUED' | 'SENT' | 'FAILED';
+  errorMessage?: string | null;
+  sentAt?: string | null;
+  createdAt: string;
+}
+
 export const backendApi = {
   auth: {
     async login(email: string, password: string) {
@@ -268,6 +293,24 @@ export const backendApi = {
     listCertificates(params?: PageParams) {
       return apiRequest<PaginatedResult<CertificateRecordItem>>(
         `/admin/certificates${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    listAtRisk(params?: PageParams) {
+      return apiRequest<PaginatedResult<AtRiskEnrollmentItem>>(
+        `/admin/engagement/at-risk${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    nudgeLearner(enrollmentId: string) {
+      return apiRequest<{ queued: boolean; logId?: string }>(
+        `/admin/engagement/${enrollmentId}/nudge`,
+        { method: 'POST' },
+      );
+    },
+    listMailLogs(params?: PageParams) {
+      return apiRequest<PaginatedResult<EmailDeliveryLogItem>>(
+        `/admin/mail-logs${toQueryString(params)}`,
         { signal: params?.signal },
       );
     },
