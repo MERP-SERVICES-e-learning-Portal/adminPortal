@@ -191,6 +191,15 @@ export interface SubmissionItem {
   } | null;
 }
 
+export interface EngagementSummary {
+  healthyCount: number;
+  warningCount: number;
+  atRiskCount: number;
+  criticalCount: number;
+  emailsSent24h: number;
+  emailsFailed24h: number;
+}
+
 export interface AtRiskEnrollmentItem {
   id: string;
   userId: string;
@@ -207,7 +216,7 @@ export interface AtRiskEnrollmentItem {
 
 export interface EmailDeliveryLogItem {
   id: string;
-  recipient: string;
+  toEmail: string;
   subject: string;
   category: string;
   status: 'QUEUED' | 'SENT' | 'FAILED';
@@ -296,9 +305,18 @@ export const backendApi = {
         { signal: params?.signal },
       );
     },
-    listAtRisk(params?: PageParams) {
+    getEngagementSummary() {
+      return apiRequest<EngagementSummary>('/admin/engagement/summary');
+    },
+    runEngagementScan() {
+      return apiRequest<{ nudged: number }>('/admin/engagement/scan', { method: 'POST' });
+    },
+    listAtRisk(params?: PageParams & { risk?: AtRiskEnrollmentItem['engagementRisk'] }) {
+      const qs = toQueryString(params);
+      const sep = qs ? '&' : '?';
+      const riskParam = params?.risk ? `${sep}risk=${encodeURIComponent(params.risk)}` : '';
       return apiRequest<PaginatedResult<AtRiskEnrollmentItem>>(
-        `/admin/engagement/at-risk${toQueryString(params)}`,
+        `/admin/engagement/at-risk${qs}${riskParam}`,
         { signal: params?.signal },
       );
     },
@@ -308,11 +326,24 @@ export const backendApi = {
         { method: 'POST' },
       );
     },
-    listMailLogs(params?: PageParams) {
+    listMailLogs(params?: PageParams & { status?: EmailDeliveryLogItem['status'] }) {
+      const qs = toQueryString(params);
+      const sep = qs ? '&' : '?';
+      const statusParam = params?.status ? `${sep}status=${encodeURIComponent(params.status)}` : '';
       return apiRequest<PaginatedResult<EmailDeliveryLogItem>>(
-        `/admin/mail-logs${toQueryString(params)}`,
+        `/admin/mail-logs${qs}${statusParam}`,
         { signal: params?.signal },
       );
+    },
+    getMailHealth() {
+      return apiRequest<{ ok: boolean; host: string; port: number; error?: string }>(
+        '/admin/mail-logs/health',
+      );
+    },
+    retryMailLog(logId: string) {
+      return apiRequest<{ queued: boolean; logId?: string }>(`/admin/mail-logs/${logId}/retry`, {
+        method: 'POST',
+      });
     },
     listPendingVerifications() {
       return apiRequest<PendingVerificationItem[]>('/admin/verifications/pending');
