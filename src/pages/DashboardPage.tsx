@@ -26,8 +26,8 @@ export default function DashboardPage() {
     : `Welcome, ${user?.fullName || 'Administrator'}`;
 
   const description = isSuperAdmin
-    ? 'Platform-wide governance, Four-Eyes approvals, infrastructure telemetry, and audit trail.'
-    : `Account & operational overview for ${user?.organization?.name || 'your organization'}.`;
+    ? 'Monitor platform health, review pending approvals, and track recent activity.'
+    : `Overview for ${user?.organization?.name || 'your organization'}.`;
 
   return (
     <div className="space-y-6">

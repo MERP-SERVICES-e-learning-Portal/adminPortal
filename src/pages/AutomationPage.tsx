@@ -138,7 +138,7 @@ export default function AutomationPage() {
           <div className="space-y-2">
             {dlqJobs.map((job) => (
               <div key={job.id} className="rounded-lg border border-line bg-surface p-3 text-caption">
-                <div className="font-semibold text-fg">{job.name} (ID: {job.id})</div>
+                <div className="font-semibold text-fg">{job.name}</div>
                 <pre className="mt-1 overflow-x-auto text-fg-secondary">{JSON.stringify(job.data, null, 2)}</pre>
               </div>
             ))}

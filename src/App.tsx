@@ -7,6 +7,7 @@ import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
@@ -53,6 +54,10 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: withSuspense(<DashboardPage />) },
+          {
+            path: 'reports',
+            element: <RequirePermission permission="reports:read">{withSuspense(<ReportsPage />)}</RequirePermission>,
+          },
           { path: 'courses', element: withSuspense(<CoursesPage />) },
           {
             path: 'students',

@@ -29,10 +29,10 @@ import { backendApi, type AdminDashboardSummary, type BackendUserProfile } from 
 import { formatCompactNumber, formatDateTime, formatNGN } from '@/lib/format';
 import { useAuth } from '@/store/AuthContext';
 
-const COURSE_STATUS_TONE = {
-  PUBLISHED: 'success',
-  DRAFT: 'warning',
-  ARCHIVED: 'neutral',
+const COURSE_STATUS_LABEL = {
+  PUBLISHED: { label: 'Live', tone: 'success' },
+  DRAFT: { label: 'Draft', tone: 'warning' },
+  ARCHIVED: { label: 'Archived', tone: 'neutral' },
 } as const;
 
 export function AccountDashboard({
@@ -92,10 +92,10 @@ export function AccountDashboard({
 
   const engagementChartData = engagement
     ? [
-        { label: 'Healthy', value: engagement.healthyCount },
-        { label: 'Warning', value: engagement.warningCount },
+        { label: 'On Track', value: engagement.healthyCount },
+        { label: 'Slowing', value: engagement.warningCount },
         { label: 'At Risk', value: engagement.atRiskCount },
-        { label: 'Critical', value: engagement.criticalCount },
+        { label: 'Needs Help', value: engagement.criticalCount },
       ]
     : [];
 
@@ -108,19 +108,16 @@ export function AccountDashboard({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-title-sm font-semibold">
-                {user.organization?.name || 'Organization Workspace'}
+                {user.organization?.name || 'Your Workspace'}
               </span>
-              <Badge tone="brand">{isOrgAdmin ? 'ORG ADMIN' : 'INSTRUCTOR'}</Badge>
-              {user.verificationStatus && (
-                <Badge tone={user.verificationStatus === 'VERIFIED' ? 'success' : 'info'}>
-                  {user.verificationStatus.replace('_', ' ')}
-                </Badge>
+              <Badge tone="brand">{isOrgAdmin ? 'Organization Admin' : 'Instructor'}</Badge>
+              {user.verificationStatus === 'VERIFIED' && (
+                <Badge tone="success">Verified Account</Badge>
               )}
             </div>
             <p className="mt-1 flex items-center gap-1.5 text-body-sm text-fg-secondary">
               <Building2 size={14} className="shrink-0" />
               <span>
-                {user.organization?.slug ? `@${user.organization.slug} · ` : ''}
                 Signed in as {user.fullName} ({user.email})
               </span>
             </p>
@@ -130,16 +127,16 @@ export function AccountDashboard({
           <Button to="/courses" size="small" variant="primary" icon={BookOpen}>
             Courses
           </Button>
-          {isOrgAdmin && (
+          {canReviewKyc && (
             <Button to="/verifications" size="small" variant="secondary" icon={FileCheck2}>
-              KYC ({pendingKyc.length || summary.pendingKycCount})
+              Identity Checks ({pendingKyc.length || summary.pendingKycCount})
             </Button>
           )}
           <Button to="/profile" size="small" variant="ghost" icon={UserCog}>
             Account &amp; Security
           </Button>
           <Button size="small" variant="ghost" onClick={onRefreshAll} loading={isRefreshing}>
-            Sync
+            Refresh
           </Button>
         </div>
       </Card>
@@ -150,15 +147,15 @@ export function AccountDashboard({
           <StatCard
             icon={CreditCard}
             accent="green"
-            label="Organization Revenue"
+            label="Total Revenue"
             value={commerce ? formatNGN(commerce.totalRevenueCents / 100) : '—'}
             to="/commerce"
-            footer={commerce ? `${commerce.paidOrdersCount} paid orders` : 'Loading commerce…'}
+            footer={commerce ? `${commerce.paidOrdersCount} paid orders` : 'Loading sales…'}
           />
           <StatCard
             icon={Users}
             accent="blue"
-            label="Organization Learners"
+            label="Active Learners"
             value={formatCompactNumber(summary.totalStudents)}
             to="/students"
             footer={`${summary.verifiedStudents} verified (${verifiedPct}%)`}
@@ -166,20 +163,20 @@ export function AccountDashboard({
           <StatCard
             icon={FileCheck2}
             accent={summary.pendingKycCount > 0 ? 'orange' : 'green'}
-            label="Pending KYC Reviews"
+            label="Identity Checks"
             value={String(summary.pendingKycCount)}
-            suffix="awaiting"
+            suffix="waiting"
             to="/verifications"
-            footer="Private S3 identity inspection"
+            footer="Waiting for document review"
           />
           <StatCard
             icon={BookOpen}
             accent="violet"
-            label="Course Catalog"
+            label="Live Courses"
             value={String(summary.coursesByStatus.published)}
             suffix="published"
             to="/courses"
-            footer={`${summary.coursesByStatus.draft} draft · ${summary.completionRatePct}% completion`}
+            footer={`${summary.coursesByStatus.draft} drafts · ${summary.completionRatePct}% completion`}
           />
         </div>
       ) : (
@@ -187,11 +184,11 @@ export function AccountDashboard({
           <StatCard
             icon={BookOpen}
             accent="violet"
-            label="Published Courses"
+            label="Live Courses"
             value={String(summary.coursesByStatus.published)}
-            suffix="live"
+            suffix="published"
             to="/courses"
-            footer={`${summary.coursesByStatus.draft} draft · ${summary.coursesByStatus.archived} archived`}
+            footer={`${summary.coursesByStatus.draft} drafts · ${summary.coursesByStatus.archived} archived`}
           />
           <StatCard
             icon={Users}
@@ -207,18 +204,18 @@ export function AccountDashboard({
             label="Completion Rate"
             value={`${summary.completionRatePct}%`}
             to="/assignments"
-            footer="Across your active courses"
+            footer="Across your courses"
           />
           <StatCard
             icon={BellRing}
             accent={atRiskTotal > 0 ? 'orange' : 'green'}
-            label="At-Risk Learners"
+            label="Learners Needing Help"
             value={String(atRiskTotal)}
             to="/engagement"
             footer={
               engagement
-                ? `${engagement.emailsSent24h} nudges sent (24h)`
-                : 'Engagement telemetry loading…'
+                ? `${engagement.emailsSent24h} reminders sent today`
+                : 'Loading learner activity…'
             }
           />
         </div>
@@ -226,13 +223,13 @@ export function AccountDashboard({
 
       {/* Main Split Workspace */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left 7 cols: Course Portfolio + Recent Commerce (ORG_ADMIN) */}
+        {/* Left 7 cols: Course Portfolio + Recent Orders */}
         <div className="space-y-6 lg:col-span-7">
           <Card padded={false} className="overflow-hidden">
             <div className="border-b border-line px-5 py-4">
               <SectionHeader
-                title="Course Portfolio"
-                subtitle="Active curriculum, pricing, and publishing status"
+                title="Your Courses"
+                subtitle="Curriculum, pricing, and publishing status"
                 action={
                   <Button to="/courses" size="small" variant="ghost">
                     All courses
@@ -251,7 +248,7 @@ export function AccountDashboard({
                   <EmptyState
                     icon={BookOpen}
                     title="No courses yet"
-                    description="Create your first course and upload S3 learning media."
+                    description="Create your first course and add lessons for your learners."
                     action={
                       <Button to="/courses" size="small">
                         Create course
@@ -260,37 +257,40 @@ export function AccountDashboard({
                   />
                 </div>
               ) : (
-                courses.map((course) => (
-                  <ListRow
-                    key={course.id}
-                    to="/courses"
-                    chevron
-                    title={
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{course.title}</span>
-                        <Badge tone={COURSE_STATUS_TONE[course.status]}>{course.status}</Badge>
-                      </span>
-                    }
-                    subtitle={course.category || 'Uncategorized'}
-                    trailing={
-                      course.priceCents > 0 ? formatNGN(course.priceCents / 100) : 'Free'
-                    }
-                    trailingSub={`Pass ${course.passingScore}%`}
-                  />
-                ))
+                courses.map((course) => {
+                  const statusMeta = COURSE_STATUS_LABEL[course.status];
+                  return (
+                    <ListRow
+                      key={course.id}
+                      to="/courses"
+                      chevron
+                      title={
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{course.title}</span>
+                          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        </span>
+                      }
+                      subtitle={course.category || 'General'}
+                      trailing={
+                        course.priceCents > 0 ? formatNGN(course.priceCents / 100) : 'Free'
+                      }
+                      trailingSub={`Pass mark ${course.passingScore}%`}
+                    />
+                  );
+                })
               )}
             </div>
           </Card>
 
-          {isOrgAdmin && (
+          {canViewCommerce && (
             <Card padded={false} className="overflow-hidden">
               <div className="border-b border-line px-5 py-4">
                 <SectionHeader
-                  title="Recent Orders &amp; Coupons"
-                  subtitle="Latest learner checkouts in your organization"
+                  title="Recent Orders &amp; Discounts"
+                  subtitle="Latest learner purchases in your organization"
                   action={
                     <Button to="/commerce" size="small" variant="ghost">
-                      View commerce
+                      View sales
                     </Button>
                   }
                 />
@@ -305,8 +305,8 @@ export function AccountDashboard({
                   <div className="p-6">
                     <EmptyState
                       icon={CreditCard}
-                      title="No orders recorded yet"
-                      description="Paid course enrollments and coupon redemptions will appear here."
+                      title="No orders yet"
+                      description="Course purchases and discount code redemptions will appear here."
                     />
                   </div>
                 ) : (
@@ -333,13 +333,13 @@ export function AccountDashboard({
           )}
         </div>
 
-        {/* Right 5 cols: KYC Pipeline (ORG_ADMIN) + Engagement + Account Shortcuts */}
+        {/* Right 5 cols: Identity Checks + Engagement + Account Shortcuts */}
         <div className="space-y-6 lg:col-span-5">
-          {isOrgAdmin && (
+          {canReviewKyc && (
             <Card className="p-5">
               <SectionHeader
-                title="KYC Verification Pipeline"
-                subtitle="Learner identity readiness"
+                title="Identity Verification"
+                subtitle="How many learners have been verified"
                 action={
                   <Button to="/verifications" size="small" variant="ghost">
                     Review
@@ -356,7 +356,7 @@ export function AccountDashboard({
                     <span className="font-semibold tabular">{summary.verifiedStudents}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-fg-secondary">Pending review</span>
+                    <span className="text-fg-secondary">Waiting for review</span>
                     <span className="font-semibold tabular">{pendingKyc.length || summary.pendingKycCount}</span>
                   </div>
                   <div className="flex justify-between">
@@ -374,7 +374,7 @@ export function AccountDashboard({
                       chevron
                       title={item.user.fullName}
                       subtitle={`${item.documentType} · ${item.user.email}`}
-                      trailing="Inspect"
+                      trailing="Review"
                     />
                   ))}
                 </div>
@@ -385,7 +385,7 @@ export function AccountDashboard({
           <Card className="p-5">
             <SectionHeader
               title="Learner Engagement"
-              subtitle="Retention cohorts &amp; automated mail health"
+              subtitle="Student progress and reminder emails"
               action={
                 <Button to="/engagement" size="small" variant="ghost">
                   Open
@@ -395,17 +395,17 @@ export function AccountDashboard({
             {engagement ? (
               <>
                 <div className="mt-4">
-                  <BarChart data={engagementChartData} height={150} label="Learner engagement tiers" />
+                  <BarChart data={engagementChartData} height={150} label="Learner engagement" />
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-body-sm">
                   <span className="flex items-center gap-2 text-fg-secondary">
-                    <MailCheck size={15} className="text-fg-brand" /> 24h Mail Delivery
+                    <MailCheck size={15} className="text-fg-brand" /> Reminders sent today
                   </span>
                   <span className="tabular font-medium">
-                    {engagement.emailsSent24h} sent ·{' '}
-                    <span className={engagement.emailsFailed24h > 0 ? 'text-fg-danger' : 'text-fg-tertiary'}>
-                      {engagement.emailsFailed24h} failed
-                    </span>
+                    {engagement.emailsSent24h} sent
+                    {engagement.emailsFailed24h > 0 && (
+                      <span className="text-fg-danger"> · {engagement.emailsFailed24h} failed</span>
+                    )}
                   </span>
                 </div>
               </>
@@ -418,35 +418,35 @@ export function AccountDashboard({
 
           <Card padded={false} className="overflow-hidden">
             <div className="border-b border-line px-5 py-3.5">
-              <SectionHeader title="Account &amp; Operations" />
+              <SectionHeader title="Quick Links" />
             </div>
             <div className="divide-y divide-line">
               <ListRow
                 to="/profile"
                 chevron
                 leading={<UserCog size={17} className="text-fg-brand" />}
-                title="Profile &amp; Security"
-                subtitle="Update display name and rotate password"
+                title="Account &amp; Security"
+                subtitle="Update your name, password, and access"
               />
               <ListRow
                 to="/assignments"
                 chevron
                 leading={<ClipboardCheck size={17} className="text-fg-brand" />}
-                title="Assessments &amp; AI Grading"
-                subtitle="Review submissions and rubric evaluations"
+                title="Assignments &amp; Grading"
+                subtitle="Review learner submissions and feedback"
               />
               {canViewCertificates && (
                 <ListRow
                   to="/certificates"
                   chevron
                   leading={<Award size={17} className="text-fg-brand" />}
-                  title="Issued Certificates"
-                  subtitle="Verify and audit learner credentials"
+                  title="Certificates"
+                  subtitle="View and verify learner certificates"
                 />
               )}
             </div>
             <CardFooter className="px-5 py-3 text-caption text-fg-tertiary">
-              Organization-scoped workspace · {summary.completionRatePct}% overall completion
+              {summary.completionRatePct}% overall course completion
             </CardFooter>
           </Card>
         </div>

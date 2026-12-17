@@ -242,7 +242,9 @@ export default function BackendCoursesPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-title-md font-semibold">{selected.title}</h2>
-              <p className="text-caption text-fg-secondary">ID: <code>{selected.id}</code> · Status: {selected.status}</p>
+              <p className="text-caption text-fg-secondary">
+                {selected.category || 'General'} · Status: {selected.status === 'PUBLISHED' ? 'Live' : selected.status === 'DRAFT' ? 'Draft' : 'Archived'}
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {selected.status === 'DRAFT' && (

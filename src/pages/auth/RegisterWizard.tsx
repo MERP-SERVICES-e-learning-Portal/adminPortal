@@ -17,7 +17,7 @@ import {
 import { Badge, Button, Stack, TextInput, useToast } from '@/components/ui';
 import AuthShell from '@/layouts/AuthShell';
 import { ApiError } from '@/lib/http';
-import { getRolePolicy, isPortalRole, listPermissions } from '@/lib/rbac';
+import { getPermissionLabel, getRolePolicy, isPortalRole, listPermissions } from '@/lib/rbac';
 import { isValidEmail, sanitizeEmail, sanitizeText } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/AuthContext';
@@ -34,23 +34,23 @@ const ROLE_CARDS: Array<{
   {
     role: 'INSTRUCTOR',
     title: 'Instructor Studio',
-    tagline: 'Author courses, upload S3 media, and grade learner assessments.',
+    tagline: 'Create courses, upload videos, and grade student work.',
     icon: BookOpen,
     highlights: [
-      'Course & S3 video/module authoring',
-      'AI-assisted assessment & rubric grading',
-      'Learner engagement & nudge campaigns',
+      'Course & video lesson authoring',
+      'Assignment & rubric grading',
+      'Student engagement & reminder messages',
     ],
   },
   {
     role: 'ORG_ADMIN',
     title: 'Organization Admin',
-    tagline: 'Run your organization account, KYC verifications, and commerce.',
+    tagline: 'Manage your organization, student verifications, and sales.',
     icon: Building2,
     highlights: [
-      'KYC identity inspection & learner management',
-      'Revenue, orders & coupon management',
-      'Certificates, courses & automation workflows',
+      'Identity checks & learner management',
+      'Sales, orders & discount codes',
+      'Certificates, courses & automations',
     ],
   },
 ];
@@ -349,12 +349,12 @@ export function RegisterWizard() {
               </div>
               <div className="border-t border-line pt-2.5">
                 <p className="mb-1.5 text-caption font-medium text-fg-secondary">
-                  Capabilities unlocked after approval ({rolePermissions.length})
+                  Included in your workspace ({rolePermissions.length})
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {rolePermissions.map((perm) => (
-                    <Badge key={perm} tone="neutral" className="font-mono text-[11px]">
-                      {perm}
+                    <Badge key={perm} tone="neutral" className="text-[11px]">
+                      {getPermissionLabel(perm)}
                     </Badge>
                   ))}
                 </div>

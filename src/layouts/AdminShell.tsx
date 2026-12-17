@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, Database, FileCheck2,
+  Award, BarChart3, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, Database, FileCheck2,
   LayoutDashboard, LogOut, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, Users, X,
 } from 'lucide-react';
 import {
@@ -11,27 +11,37 @@ import {
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
 import { backendApi } from '@/lib/backendApi';
+import { getRolePolicy, isPortalRole, type Permission } from '@/lib/rbac';
 import { useEventStream } from '@/lib/useEventStream';
 import { useAuth } from '@/store/AuthContext';
 
-export const ADMIN_NAV = [
+export interface AdminNavEntry {
+  to: string;
+  icon: typeof LayoutDashboard;
+  label: string;
+  end?: boolean;
+  permission?: Permission;
+}
+
+export const ADMIN_NAV: AdminNavEntry[] = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/courses', icon: BookOpen, label: 'Courses & S3 Media' },
-  { to: '/students', icon: Users, label: 'Learners', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI' },
-  { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/engagement', icon: BellRing, label: 'Engagement & Mail' },
-  { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
-  { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
-  { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
-  { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
+  { to: '/reports', icon: BarChart3, label: 'Reports & Analytics', permission: 'reports:read' },
+  { to: '/courses', icon: BookOpen, label: 'Courses & Media', permission: 'courses:read' },
+  { to: '/students', icon: Users, label: 'Learners', permission: 'students:read' },
+  { to: '/verifications', icon: FileCheck2, label: 'Identity Checks', permission: 'kyc:review' },
+  { to: '/assignments', icon: ClipboardCheck, label: 'Assignments & Grading', permission: 'assessments:manage' },
+  { to: '/certificates', icon: Award, label: 'Certificates', permission: 'certificates:read' },
+  { to: '/engagement', icon: BellRing, label: 'Engagement & Reminders', permission: 'engagement:manage' },
+  { to: '/commerce', icon: CreditCard, label: 'Sales & Discounts', permission: 'commerce:read' },
+  { to: '/approvals', icon: ShieldCheck, label: 'Approvals', permission: 'approvals:decide' },
+  { to: '/automation', icon: Bot, label: 'Automations', permission: 'automation:manage' },
+  { to: '/platform', icon: Database, label: 'System Health', permission: 'platform:ops' },
+  { to: '/audit', icon: ScrollText, label: 'Activity Log', permission: 'audit:read' },
 ];
 
 export function useAdminNav() {
-  const { user } = useAuth();
-  return ADMIN_NAV.filter((n) => !n.roles || (user && n.roles.includes(user.role)));
+  const { can } = useAuth();
+  return ADMIN_NAV.filter((n) => !n.permission || can(n.permission));
 }
 
 export function AdminDrawerTrigger() {
@@ -138,16 +148,17 @@ const SignOutModalCtx = createContext<() => void>(() => {});
 export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 
 export default function AdminShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const toast = useToast();
   const signOutDialogRef = useRef<HTMLDialogElement>(null);
   const name = user?.fullName || 'Administrator';
+  const policy = getRolePolicy(user?.role);
   const nav = useAdminNav();
 
-  useEventStream(Boolean(user), (evt) => {
-    toast(`Live sync: ${evt.type}`, 'neutral');
+  useEventStream(Boolean(user && isPortalRole(user.role)), (evt) => {
+    toast(`Updated: ${evt.type.toLowerCase().replace(/_/g, ' ')}`, 'neutral');
   });
 
   useEffect(() => {
@@ -158,18 +169,6 @@ export default function AdminShell() {
     }, 60_000);
     return () => clearInterval(id);
   }, [user]);
-
-  const groups: [string, typeof nav][] = [
-    ['Overview', nav.filter((n) => n.to === '/')],
-    [
-      'Learning & Governance',
-      nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates', '/engagement', '/commerce'].includes(n.to)),
-    ],
-    [
-      'Super Admin & Ops',
-      nav.filter((n) => ['/approvals', '/automation', '/platform', '/audit'].includes(n.to)),
-    ],
-  ];
 
   const openSignOut = () => signOutDialogRef.current?.showModal();
   const confirmLogout = async () => {
@@ -185,21 +184,24 @@ export default function AdminShell() {
         footer={<AdminFooter />}
         sidebar={
           <Sidebar logoTo="/" footer={<SidebarAccountFooter name={name} onLogout={openSignOut} />}>
-            {groups.map(([label, items]) =>
-              items.length > 0 ? (
-                <NavSection key={label} label={label}>
-                  {items.map((n) => (
-                    <NavItem key={n.to} {...n} />
-                  ))}
-                </NavSection>
-              ) : null,
-            )}
+            <NavSection>
+              {nav.map((n) => (
+                <NavItem key={n.to} {...n} />
+              ))}
+            </NavSection>
           </Sidebar>
         }
       >
         <TopBar
-          title="MERP Portal"
-          crumbs={[{ label: user?.organization?.name || 'Organization', to: '/' }]}
+          title={policy.scopeLabel}
+          crumbs={[
+            {
+              label: can('dashboard:platform')
+                ? 'Platform Administration'
+                : user?.organization?.name || 'Organization Workspace',
+              to: '/',
+            },
+          ]}
           leading={
             <div className="flex items-center gap-2">
               <AdminDrawerTrigger />
@@ -208,8 +210,8 @@ export default function AdminShell() {
           }
           actions={
             <>
-              <Badge tone="brand" dot className="max-xl:hidden">
-                {user?.role || 'PORTAL'}
+              <Badge tone={policy.badgeTone} dot className="max-xl:hidden">
+                {policy.label}
               </Badge>
               <ThemeToggle variant="icon" />
               <Menu
