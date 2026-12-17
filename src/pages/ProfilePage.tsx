@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, Save, User as UserIcon } from 'lucide-react';
-import { Badge, Button, Card, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Building2, KeyRound, Save, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { Avatar, Badge, Button, Card, PageHeader, SectionHeader, TextInput, useToast } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
+import { getRolePolicy, listPermissions } from '@/lib/rbac';
 import { useAuth } from '@/store/AuthContext';
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const toast = useToast();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
@@ -16,12 +17,16 @@ export default function ProfilePage() {
   const [newPassword, setNewPassword] = useState('');
   const [savingPw, setSavingPw] = useState(false);
 
+  const policy = getRolePolicy(user?.role);
+  const permissions = listPermissions(user?.role);
+
   const handleProfileSave = async (e: FormEvent) => {
     e.preventDefault();
     if (fullName.trim().length < 2) return;
     setSavingProfile(true);
     try {
       await backendApi.auth.updateMe(fullName.trim());
+      await refreshProfile();
       toast('Profile updated');
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to update profile', 'danger');
@@ -52,9 +57,33 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Profile & Security"
-        description="Manage your administrator profile and authentication credentials."
+        title="Account, Security &amp; Access"
+        description="Manage your administrator profile, authentication credentials, and active RBAC permissions."
       />
+
+      <Card className="flex flex-col gap-4 bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <Avatar name={user?.fullName || 'Administrator'} size={48} accent="brand" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-title-sm font-semibold">{user?.fullName}</span>
+              <Badge tone={policy.badgeTone}>{policy.label}</Badge>
+              {user?.verificationStatus && (
+                <Badge tone={user.verificationStatus === 'VERIFIED' ? 'success' : 'info'}>
+                  {user.verificationStatus}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 flex items-center gap-1.5 text-body-sm text-fg-secondary">
+              <Building2 size={14} />
+              {user?.organization?.name || 'Organization'} · {policy.scopeLabel}
+            </p>
+          </div>
+        </div>
+        <div className="text-caption text-fg-tertiary">
+          Account ID: <span className="font-mono text-fg-secondary">{user?.id}</span>
+        </div>
+      </Card>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="space-y-4 p-5">
@@ -62,7 +91,7 @@ export default function ProfilePage() {
             <h2 className="flex items-center gap-2 text-title-sm font-semibold">
               <UserIcon size={16} /> Account Details
             </h2>
-            <Badge tone="brand">{user?.role}</Badge>
+            <Badge tone={policy.badgeTone}>{user?.role}</Badge>
           </div>
           <form onSubmit={(e) => void handleProfileSave(e)} className="space-y-4">
             <TextInput label="Email" value={user?.email || ''} disabled />
@@ -100,6 +129,25 @@ export default function ProfilePage() {
           </form>
         </Card>
       </div>
+
+      <Card className="p-5">
+        <SectionHeader
+          title={
+            <span className="flex items-center gap-2">
+              <ShieldCheck size={17} className="text-fg-brand" />
+              Active RBAC Capabilities ({permissions.length})
+            </span>
+          }
+          subtitle={`Permissions granted to ${policy.label} (${policy.scopeLabel})`}
+        />
+        <div className="mt-4 flex flex-wrap gap-2">
+          {permissions.map((perm) => (
+            <Badge key={perm} tone="neutral" className="font-mono">
+              {perm}
+            </Badge>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

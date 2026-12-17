@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Clock, ShieldX } from 'lucide-react';
+import { Clock, Lock, ShieldX } from 'lucide-react';
 import { Button, EmptyState, PageSkeleton } from '@/components/ui';
+import { getRolePolicy, isPortalRole, type Permission } from '@/lib/rbac';
 import { useAuth } from '@/store/AuthContext';
-
-const ALLOWED_PORTAL_ROLES = ['INSTRUCTOR', 'ORG_ADMIN', 'SUPER_ADMIN'] as const;
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, loading, logout, refreshProfile } = useAuth();
@@ -13,7 +12,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   if (loading) return <PageSkeleton />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
 
-  if (!ALLOWED_PORTAL_ROLES.includes(user.role as (typeof ALLOWED_PORTAL_ROLES)[number])) {
+  if (!isPortalRole(user.role)) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md items-center px-4">
         <EmptyState
@@ -42,6 +41,36 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
                 Sign out
               </Button>
             </div>
+          }
+        />
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
+
+export function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: Permission;
+  children: ReactNode;
+}) {
+  const { user, can } = useAuth();
+
+  if (!can(permission)) {
+    const policy = getRolePolicy(user?.role);
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-lg items-center justify-center px-4">
+        <EmptyState
+          icon={Lock}
+          title="403 — Insufficient permissions"
+          description={`Your current role (${policy.label}) does not grant "${permission}". Contact a Super Admin if you need elevated access.`}
+          action={
+            <Button to="/" variant="primary">
+              Return to Dashboard
+            </Button>
           }
         />
       </div>
