@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, FileCheck2,
+  Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, CreditCard, Database, FileCheck2,
   LayoutDashboard, LogOut, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, Users, X,
 } from 'lucide-react';
 import {
@@ -24,6 +24,7 @@ export const ADMIN_NAV = [
   { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
   { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
+  { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
   { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
 ];
 
@@ -156,7 +157,7 @@ export default function AdminShell() {
     ],
     [
       'Super Admin & Ops',
-      nav.filter((n) => ['/approvals', '/automation', '/audit'].includes(n.to)),
+      nav.filter((n) => ['/approvals', '/automation', '/platform', '/audit'].includes(n.to)),
     ],
   ];
 

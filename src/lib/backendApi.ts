@@ -214,6 +214,53 @@ export interface AtRiskEnrollmentItem {
   course: { id: string; title: string };
 }
 
+export interface SystemTelemetry {
+  postgres: {
+    healthy: boolean;
+    databaseSizeBytes: number;
+    activeConnections: number;
+    maxConnections: number;
+    pgvectorHnswReady: boolean;
+  };
+  redis: { healthy: boolean; usedMemoryHuman: string };
+  s3: { healthy: boolean };
+  lastBackupAt?: string | null;
+}
+
+export interface SystemBackupItem {
+  id: string;
+  s3Key: string;
+  sizeBytes: number;
+  checksumSha256?: string | null;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+  trigger: 'SCHEDULED' | 'MANUAL';
+  errorMessage?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
+export interface WebhookEndpointItem {
+  id: string;
+  url: string;
+  description?: string | null;
+  signingSecret: string;
+  events: string[];
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ApiKeyItem {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  revokedAt?: string | null;
+  createdAt: string;
+  rawKey?: string;
+}
+
 export interface EmailDeliveryLogItem {
   id: string;
   toEmail: string;
@@ -565,6 +612,57 @@ export const backendApi = {
       return apiRequest('/commerce/coupons', {
         method: 'POST',
         body: JSON.stringify(dto),
+      });
+    },
+  },
+
+  platformOps: {
+    getTelemetry() {
+      return apiRequest<SystemTelemetry>('/platform/telemetry');
+    },
+    getPresence() {
+      return apiRequest<{ onlineCount: number; activeSessions: number }>('/platform/presence');
+    },
+    listBackups(params?: PageParams) {
+      return apiRequest<PaginatedResult<SystemBackupItem>>(
+        `/platform/backups${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    triggerBackup() {
+      return apiRequest<SystemBackupItem>('/platform/backups', { method: 'POST' });
+    },
+    getBackupDownload(backupId: string) {
+      return apiRequest<{ url: string; expiresInSeconds: number }>(
+        `/platform/backups/${backupId}/download`,
+      );
+    },
+    listWebhooks() {
+      return apiRequest<WebhookEndpointItem[]>('/platform/webhooks');
+    },
+    createWebhook(dto: { url: string; description?: string; events: string[] }) {
+      return apiRequest<WebhookEndpointItem>('/platform/webhooks', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
+    },
+    deleteWebhook(endpointId: string) {
+      return apiRequest<{ deleted: boolean }>(`/platform/webhooks/${endpointId}`, {
+        method: 'DELETE',
+      });
+    },
+    listApiKeys() {
+      return apiRequest<ApiKeyItem[]>('/platform/api-keys');
+    },
+    createApiKey(dto: { name: string; scopes: string[]; expiresInDays?: number }) {
+      return apiRequest<ApiKeyItem>('/platform/api-keys', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
+    },
+    revokeApiKey(keyId: string) {
+      return apiRequest<{ id: string; revokedAt: string }>(`/platform/api-keys/${keyId}`, {
+        method: 'DELETE',
       });
     },
   },
