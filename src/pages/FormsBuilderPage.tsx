@@ -6,12 +6,11 @@ import { backendApi, type FormFieldDef, type RegistrationFormItem } from '@/lib/
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
-export default function FormsBuilderPage() {
+export default function FormsBuilderPage({ mode = 'EVENT' }: { mode?: 'EVENT' | 'SURVEY' }) {
   const toast = useToast();
   const modal = useModal();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<RegistrationFormItem['type']>('EVENT');
   const [description, setDescription] = useState('');
   const [fields, setFields] = useState<FormFieldDef[]>([
     { id: 'organization', label: 'Organization / School', type: 'text', required: true },
@@ -36,7 +35,7 @@ export default function FormsBuilderPage() {
     mutationFn: () =>
       backendApi.forms.create({
         title: title.trim(),
-        type,
+        type: mode,
         description: description.trim() || undefined,
         fields,
         isPublished: true,
@@ -77,21 +76,28 @@ export default function FormsBuilderPage() {
     setNewFieldLabel('');
   };
 
-  const forms = (formsData?.items ?? []).filter((f) => f.type !== 'ONBOARDING');
+  const forms = (formsData?.items ?? []).filter((f) => f.type === mode);
   const submissions = submissionsData?.items ?? [];
+  const isSurvey = mode === 'SURVEY';
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Event & Survey Forms"
-        description="Build custom event registration forms and feedback surveys, publish shareable links, and review submissions."
+        title={isSurvey ? 'Surveys' : 'Events'}
+        description={
+          isSurvey
+            ? 'Create feedback surveys, publish shareable links, and inspect respondent feedback.'
+            : 'Create event registration forms, publish shareable links, and manage attendee registrations.'
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2">
             <ClipboardList size={18} className="text-accent-blue" />
-            <h2 className="text-title-sm font-semibold">Create Registration Form</h2>
+            <h2 className="text-title-sm font-semibold">
+              {isSurvey ? 'Create Feedback Survey' : 'Create Event Registration'}
+            </h2>
           </div>
           <form
             onSubmit={(e: FormEvent) => {
@@ -106,25 +112,12 @@ export default function FormsBuilderPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
-                <select
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                  value={type}
-                  onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
-                >
-                  <option value="EVENT">Event Registration</option>
-                  <option value="SURVEY">Feedback Survey</option>
-                </select>
-              </div>
-              <TextInput
-                label="Description"
-                placeholder="Short subtitle for attendees"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+            <TextInput
+              label="Description"
+              placeholder={isSurvey ? 'Short subtitle for respondents' : 'Short subtitle for attendees'}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
 
             <div className="space-y-2 rounded-lg border border-line p-3">
               <div className="text-caption font-semibold text-fg-secondary">
@@ -181,8 +174,12 @@ export default function FormsBuilderPage() {
           {forms.length === 0 && !isFetching ? (
             <EmptyState
               icon={ClipboardList}
-              title="No event or survey forms yet"
-              description="Create your first event registration or feedback survey form on the left."
+              title={isSurvey ? 'No surveys yet' : 'No event forms yet'}
+              description={
+                isSurvey
+                  ? 'Create your first feedback survey on the left.'
+                  : 'Create your first event registration form on the left.'
+              }
             />
           ) : (
             <div className="divide-y divide-line">

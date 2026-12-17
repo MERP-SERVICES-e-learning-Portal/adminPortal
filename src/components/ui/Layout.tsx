@@ -156,10 +156,9 @@ export function AdminFooter() {
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <span className="hidden items-center gap-1 sm:inline-flex">
-            Quick search <kbd className="kbd">⌘K</kbd>
+            Quick jump <kbd className="kbd">⌘K</kbd>
           </span>
-          <Link to="/settings" className="transition-colors hover:text-fg">Settings</Link>
-          <Link to="/audit" className="transition-colors hover:text-fg">Audit log</Link>
+          <Link to="/profile" className="transition-colors hover:text-fg">Profile &amp; security</Link>
         </div>
       </div>
     </footer>

@@ -2,12 +2,14 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, ClipboardList, CreditCard, Database, FileCheck2, FolderKanban,
-  LayoutDashboard, LogOut, Mail, Megaphone, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, UserPlus, Users, X,
+  AlertTriangle, Award, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck,
+  Database, FileCheck2, FolderKanban, Landmark, LayoutDashboard, LogOut, Mail, Megaphone,
+  Menu as MenuIcon, MessageSquareQuote, ScrollText, ShieldCheck, Sparkles, Tag, User as UserIcon, UserPlus,
+  Users, X,
 } from 'lucide-react';
 import {
   AdminFooter, AppShell, Avatar, Badge, Button, Dialog, IconButton, Logo, Menu, NavItem, NavSection,
-  Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
+  Sidebar, TextInput, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
 import { backendApi } from '@/lib/backendApi';
@@ -19,17 +21,21 @@ export const ADMIN_NAV = [
   { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
   { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing' },
   { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
-  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery & Health', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/forms', icon: ClipboardList, label: 'Event & Survey Forms' },
-  { to: '/courses', icon: BookOpen, label: 'Courses & Media' },
+  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/forms', icon: CalendarDays, label: 'Events' },
+  { to: '/surveys', icon: MessageSquareQuote, label: 'Surveys' },
+  { to: '/courses', icon: BookOpen, label: 'Courses' },
   { to: '/storage', icon: FolderKanban, label: 'Document Storage' },
-  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI' },
+  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments' },
+  { to: '/ai-grading', icon: Sparkles, label: 'AI Grading' },
   { to: '/students', icon: Users, label: 'Learners', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/finance', icon: Landmark, label: 'Finance Tracker', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/coupons', icon: Tag, label: 'Coupons & Promos', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
-  { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
+  { to: '/approvals', icon: ShieldCheck, label: 'Approvals', roles: ['SUPER_ADMIN'] },
+  { to: '/automation', icon: Bot, label: 'Automation' },
+  { to: '/dlq', icon: AlertTriangle, label: 'Dead-Letter Queue', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
   { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
 ];
@@ -148,8 +154,22 @@ export default function AdminShell() {
   const navigate = useNavigate();
   const toast = useToast();
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
   const name = user?.fullName || 'Administrator';
   const nav = useAdminNav();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdQuery('');
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEventStream(Boolean(user), (evt) => {
     toast(`Live sync: ${evt.type}`, 'neutral');
@@ -168,15 +188,21 @@ export default function AdminShell() {
     ['Overview', nav.filter((n) => n.to === '/')],
     [
       'Onboarding & Growth',
-      nav.filter((n) => ['/onboarding', '/email-marketing', '/engagement', '/mail-delivery', '/forms'].includes(n.to)),
+      nav.filter((n) =>
+        ['/onboarding', '/email-marketing', '/engagement', '/mail-delivery', '/forms', '/surveys'].includes(n.to),
+      ),
     ],
     [
-      'Learning & Storage',
-      nav.filter((n) => ['/courses', '/storage', '/assignments', '/students', '/certificates', '/commerce'].includes(n.to)),
+      'Learning & Content',
+      nav.filter((n) => ['/courses', '/storage', '/assignments', '/ai-grading', '/students', '/certificates'].includes(n.to)),
+    ],
+    [
+      'Account & Finance',
+      nav.filter((n) => ['/finance', '/coupons'].includes(n.to)),
     ],
     [
       'Governance & Platform',
-      nav.filter((n) => ['/verifications', '/approvals', '/automation', '/platform', '/audit'].includes(n.to)),
+      nav.filter((n) => ['/verifications', '/approvals', '/automation', '/dlq', '/platform', '/audit'].includes(n.to)),
     ],
   ];
 
@@ -249,6 +275,44 @@ export default function AdminShell() {
           <Outlet />
         </main>
       </AppShell>
+
+      <Dialog
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        title="Quick Jump (⌘K)"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <TextInput
+            label=""
+            placeholder="Type a page name (e.g. Marketing, Forms, Storage)..."
+            value={cmdQuery}
+            onChange={(e) => setCmdQuery(e.target.value)}
+            autoFocus
+          />
+          <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+            {nav
+              .filter((item) => item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()))
+              .map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.to}
+                    type="button"
+                    onClick={() => {
+                      setCmdOpen(false);
+                      navigate(item.to);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-body-sm text-fg transition hover:bg-surface-2"
+                  >
+                    <Icon size={16} className="text-fg-secondary" />
+                    <span className="font-medium">{item.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog
         open={signOutOpen}

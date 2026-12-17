@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, Bot, Plus } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { AlertTriangle, Bot, Eye, Plus } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { backendApi, type AutomationRuleItem, type DlqJobItem } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
 
-export default function AutomationPage() {
+export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'dlq' }) {
   const toast = useToast();
+  const modal = useModal();
   const [courseId, setCourseId] = useState('');
   const [trigger, setTrigger] = useState('course.completed');
   const [actionType, setActionType] = useState('WEBHOOK');
@@ -63,14 +64,21 @@ export default function AutomationPage() {
     }
   };
 
+  const isDlq = mode === 'dlq';
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Smart Automation & DLQ Ops"
-        description="Configure event-driven course automation rules and inspect BullMQ Dead-Letter Queue jobs."
+        title={isDlq ? 'Dead-Letter Queue' : 'Automation Rules'}
+        description={
+          isDlq
+            ? 'Inspect permanently failed BullMQ background jobs and review failure payloads.'
+            : 'Configure event-driven course automation rules and webhook triggers.'
+        }
       />
 
-      <Card className="space-y-4 p-5">
+      {!isDlq && (
+        <Card className="space-y-4 p-5">
         <h2 className="text-title-sm font-semibold">Course Automation Rules</h2>
         <form onSubmit={(e) => void handleCreate(e)} className="grid gap-3 md:grid-cols-4">
           <TextInput
@@ -123,28 +131,49 @@ export default function AutomationPage() {
             ))}
           </div>
         )}
-      </Card>
+        </Card>
+      )}
 
-      <Card className="space-y-3 p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-title-sm font-semibold">Dead-Letter Queue (DLQ)</h2>
-          <Button size="small" variant="secondary" onClick={() => void loadDlq()}>
-            Refresh DLQ
-          </Button>
-        </div>
-        {dlqJobs.length === 0 ? (
-          <EmptyState icon={AlertTriangle} title="DLQ is empty" description="No permanently failed background jobs." />
-        ) : (
-          <div className="space-y-2">
-            {dlqJobs.map((job) => (
-              <div key={job.id} className="rounded-lg border border-line bg-surface p-3 text-caption">
-                <div className="font-semibold text-fg">{job.name} (ID: {job.id})</div>
-                <pre className="mt-1 overflow-x-auto text-fg-secondary">{JSON.stringify(job.data, null, 2)}</pre>
-              </div>
-            ))}
+      {isDlq && (
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-title-sm font-semibold">Failed Background Jobs</h2>
+            <Button size="small" variant="secondary" onClick={() => void loadDlq()}>
+              Refresh DLQ
+            </Button>
           </div>
-        )}
-      </Card>
+          {dlqJobs.length === 0 ? (
+            <EmptyState icon={AlertTriangle} title="DLQ is empty" description="No permanently failed background jobs." />
+          ) : (
+            <div className="divide-y divide-line">
+              {dlqJobs.map((job) => (
+                <div key={job.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <div className="font-semibold text-fg">{job.name}</div>
+                    <div className="mono-id text-caption text-fg-secondary">Job ID: {job.id}</div>
+                  </div>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    icon={Eye}
+                    onClick={() =>
+                      void modal.inspect({
+                        title: job.name,
+                        subtitle: `DLQ Job ID: ${job.id}`,
+                        badge: { label: 'FAILED', tone: 'danger' },
+                        details: [{ label: 'Job ID', value: job.id, mono: true }],
+                        rawPayload: JSON.stringify(job.data, null, 2),
+                      })
+                    }
+                  >
+                    Inspect Payload
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

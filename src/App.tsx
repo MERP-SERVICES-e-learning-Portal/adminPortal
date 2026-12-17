@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
 import { RequireAdmin, RequirePermission } from '@/pages/auth/RequireAdmin';
@@ -12,7 +12,8 @@ const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
 const CertificatesPage = lazy(() => import('@/pages/CertificatesPage'));
-const CommercePage = lazy(() => import('@/pages/CommercePage'));
+const FinanceTrackerPage = lazy(() => import('@/pages/FinanceTrackerPage'));
+const CouponsPage = lazy(() => import('@/pages/CouponsPage'));
 const EmailMarketingPage = lazy(() => import('@/pages/EmailMarketingPage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
 const MailDeliveryPage = lazy(() => import('@/pages/MailDeliveryPage'));
@@ -69,14 +70,29 @@ const router = createBrowserRouter([
             path: 'verifications',
             element: <RequirePermission permission="kyc:review">{withSuspense(<VerificationsPage />)}</RequirePermission>,
           },
-          { path: 'assignments', element: withSuspense(<AssignmentsPage />) },
+          {
+            path: 'assignments',
+            element: <RequirePermission permission="assessments:manage">{withSuspense(<AssignmentsPage mode="assessments" />)}</RequirePermission>,
+          },
+          {
+            path: 'ai-grading',
+            element: <RequirePermission permission="assessments:manage">{withSuspense(<AssignmentsPage mode="ai-grading" />)}</RequirePermission>,
+          },
           {
             path: 'certificates',
             element: <RequirePermission permission="certificates:read">{withSuspense(<CertificatesPage />)}</RequirePermission>,
           },
           {
+            path: 'finance',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<FinanceTrackerPage />)}</RequirePermission>,
+          },
+          {
+            path: 'coupons',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<CouponsPage />)}</RequirePermission>,
+          },
+          {
             path: 'commerce',
-            element: <RequirePermission permission="commerce:read">{withSuspense(<CommercePage />)}</RequirePermission>,
+            element: <Navigate to="/finance" replace />,
           },
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
           {
@@ -93,7 +109,11 @@ const router = createBrowserRouter([
           },
           {
             path: 'forms',
-            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage />)}</RequirePermission>,
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage mode="EVENT" />)}</RequirePermission>,
+          },
+          {
+            path: 'surveys',
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage mode="SURVEY" />)}</RequirePermission>,
           },
           {
             path: 'storage',
@@ -103,7 +123,11 @@ const router = createBrowserRouter([
             path: 'approvals',
             element: <RequirePermission permission="approvals:decide">{withSuspense(<ApprovalsPage />)}</RequirePermission>,
           },
-          { path: 'automation', element: withSuspense(<AutomationPage />) },
+          { path: 'automation', element: withSuspense(<AutomationPage mode="rules" />) },
+          {
+            path: 'dlq',
+            element: <RequirePermission permission="automation:manage">{withSuspense(<AutomationPage mode="dlq" />)}</RequirePermission>,
+          },
           {
             path: 'platform',
             element: <RequirePermission permission="platform:ops">{withSuspense(<PlatformOpsPage />)}</RequirePermission>,
