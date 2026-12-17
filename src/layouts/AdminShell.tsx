@@ -146,7 +146,7 @@ const SignOutModalCtx = createContext<() => void>(() => {});
 export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 
 export default function AdminShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const toast = useToast();
@@ -159,17 +159,37 @@ export default function AdminShell() {
     toast(`Live sync: ${evt.type}`, 'neutral');
   });
 
-  const groups: [string, typeof nav][] = [
-    ['Overview', nav.filter((n) => n.to === '/')],
-    [
-      'Learning & Governance',
-      nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates', '/engagement', '/commerce'].includes(n.to)),
-    ],
-    [
-      'Super Admin & Ops',
-      nav.filter((n) => ['/approvals', '/automation', '/platform', '/audit'].includes(n.to)),
-    ],
-  ];
+  const groups: [string, typeof nav][] = can('dashboard:platform')
+    ? [
+        ['Command Center', nav.filter((n) => n.to === '/')],
+        [
+          'Four-Eyes Governance',
+          nav.filter((n) => ['/approvals', '/verifications', '/students', '/courses', '/certificates'].includes(n.to)),
+        ],
+        [
+          'Infrastructure & Audit',
+          nav.filter((n) => ['/platform', '/audit', '/automation', '/commerce', '/engagement', '/assignments'].includes(n.to)),
+        ],
+      ]
+    : can('dashboard:org')
+      ? [
+          ['Workspace', nav.filter((n) => n.to === '/')],
+          [
+            'Curriculum & Learners',
+            nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates'].includes(n.to)),
+          ],
+          [
+            'Commerce & Engagement',
+            nav.filter((n) => ['/commerce', '/engagement', '/automation'].includes(n.to)),
+          ],
+        ]
+      : [
+          ['Teaching Studio', nav.filter((n) => n.to === '/')],
+          [
+            'Courses & Assessments',
+            nav.filter((n) => ['/courses', '/assignments', '/engagement', '/automation'].includes(n.to)),
+          ],
+        ];
 
   const openSignOut = () => signOutDialogRef.current?.showModal();
   const confirmLogout = async () => {
@@ -199,7 +219,14 @@ export default function AdminShell() {
       >
         <TopBar
           title={policy.scopeLabel}
-          crumbs={[{ label: user?.organization?.name || 'Organization', to: '/' }]}
+          crumbs={[
+            {
+              label: can('dashboard:platform')
+                ? 'MERP Root Governance'
+                : user?.organization?.name || 'Organization Account',
+              to: '/',
+            },
+          ]}
           leading={
             <div className="flex items-center gap-2">
               <AdminDrawerTrigger />
@@ -209,7 +236,7 @@ export default function AdminShell() {
           actions={
             <>
               <Badge tone={policy.badgeTone} dot className="max-xl:hidden">
-                {policy.label}
+                {can('dashboard:platform') ? 'ROOT · SUPER ADMIN' : policy.label}
               </Badge>
               <ThemeToggle variant="icon" />
               <Menu
