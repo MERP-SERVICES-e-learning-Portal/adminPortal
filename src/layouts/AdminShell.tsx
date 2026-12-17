@@ -10,7 +10,7 @@ import {
   Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
-import { getRolePolicy, type Permission } from '@/lib/rbac';
+import { getRolePolicy, isPortalRole, type Permission } from '@/lib/rbac';
 import { useEventStream } from '@/lib/useEventStream';
 import { useAuth } from '@/store/AuthContext';
 
@@ -155,7 +155,7 @@ export default function AdminShell() {
   const policy = getRolePolicy(user?.role);
   const nav = useAdminNav();
 
-  useEventStream(Boolean(user), (evt) => {
+  useEventStream(Boolean(user && isPortalRole(user.role)), (evt) => {
     toast(`Live sync: ${evt.type}`, 'neutral');
   });
 

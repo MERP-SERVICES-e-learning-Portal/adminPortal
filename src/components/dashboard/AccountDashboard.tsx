@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { backendApi, type AdminDashboardSummary, type BackendUserProfile } from '@/lib/backendApi';
 import { formatCompactNumber, formatDateTime, formatNGN } from '@/lib/format';
+import { useAuth } from '@/store/AuthContext';
 
 const COURSE_STATUS_TONE = {
   PUBLISHED: 'success',
@@ -45,7 +46,11 @@ export function AccountDashboard({
   onRefreshAll: () => void;
   isRefreshing: boolean;
 }) {
-  const isOrgAdmin = user.role === 'ORG_ADMIN';
+  const { can } = useAuth();
+  const isOrgAdmin = can('dashboard:org');
+  const canViewCommerce = can('commerce:read');
+  const canReviewKyc = can('kyc:review');
+  const canViewCertificates = can('certificates:read');
 
   const coursesQuery = useQuery({
     queryKey: ['account-dash', 'courses'],
@@ -62,14 +67,14 @@ export function AccountDashboard({
   const commerceQuery = useQuery({
     queryKey: ['account-dash', 'commerce'],
     queryFn: () => backendApi.commerce.listOrders({ page: 1, limit: 5 }),
-    enabled: isOrgAdmin,
+    enabled: canViewCommerce,
     retry: 1,
   });
 
   const kycQuery = useQuery({
     queryKey: ['account-dash', 'kyc'],
     queryFn: () => backendApi.admin.listPendingVerifications(),
-    enabled: isOrgAdmin,
+    enabled: canReviewKyc,
     retry: 1,
   });
 
@@ -430,7 +435,7 @@ export function AccountDashboard({
                 title="Assessments &amp; AI Grading"
                 subtitle="Review submissions and rubric evaluations"
               />
-              {isOrgAdmin && (
+              {canViewCertificates && (
                 <ListRow
                   to="/certificates"
                   chevron

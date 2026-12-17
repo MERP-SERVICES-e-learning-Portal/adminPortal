@@ -7,9 +7,9 @@ import { backendApi } from '@/lib/backendApi';
 import { useAuth } from '@/store/AuthContext';
 
 export default function DashboardPage() {
-  const { user, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const queryClient = useQueryClient();
-  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isSuperAdmin = can('dashboard:platform');
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['dashboard'],

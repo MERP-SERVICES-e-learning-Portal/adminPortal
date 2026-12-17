@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   backendApi,
   type BackendRole,
@@ -34,6 +35,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<BackendUserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -71,11 +73,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const profile = await backendApi.auth.login(email, password);
-    setUser(profile);
-    return profile;
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      queryClient.clear();
+      const profile = await backendApi.auth.login(email, password);
+      setUser(profile);
+      return profile;
+    },
+    [queryClient],
+  );
 
   const register = useCallback(
     async (input: {
@@ -84,11 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       role: 'INSTRUCTOR' | 'ORG_ADMIN';
     }) => {
+      queryClient.clear();
       const profile = await backendApi.auth.register(input);
       setUser(profile);
       return profile;
     },
-    [],
+    [queryClient],
   );
 
   const refreshProfile = useCallback(async () => {
@@ -97,9 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await backendApi.auth.logout();
-    setUser(null);
-  }, []);
+    try {
+      await backendApi.auth.logout();
+    } finally {
+      queryClient.clear();
+      setUser(null);
+    }
+  }, [queryClient]);
 
   const hasRole = useCallback(
     (...roles: BackendRole[]) => Boolean(user && roles.includes(user.role)),

@@ -17,13 +17,12 @@ import {
 import { Badge, Button, Stack, TextInput, useToast } from '@/components/ui';
 import AuthShell from '@/layouts/AuthShell';
 import { ApiError } from '@/lib/http';
-import { getRolePolicy, listPermissions } from '@/lib/rbac';
+import { getRolePolicy, isPortalRole, listPermissions } from '@/lib/rbac';
+import { isValidEmail, sanitizeEmail, sanitizeText } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/AuthContext';
 
 type SignupRole = 'INSTRUCTOR' | 'ORG_ADMIN';
-
-const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
 const ROLE_CARDS: Array<{
   role: SignupRole;
@@ -89,7 +88,7 @@ export function RegisterWizard() {
   }>({});
   const [loading, setLoading] = useState(false);
 
-  if (user && user.role !== 'STUDENT') return <Navigate to="/" replace />;
+  if (user && isPortalRole(user.role)) return <Navigate to="/" replace />;
 
   const policy = getRolePolicy(role);
   const strength = passwordStrength(password);
@@ -97,8 +96,8 @@ export function RegisterWizard() {
 
   const validateStep2 = (): boolean => {
     const errs: typeof errors = {};
-    if (fullName.trim().length < 2) errs.fullName = 'Enter your full name (at least 2 characters).';
-    if (!emailOk(email)) errs.email = 'Enter a valid work email address.';
+    if (sanitizeText(fullName, 120).length < 2) errs.fullName = 'Enter your full name (at least 2 characters).';
+    if (!isValidEmail(sanitizeEmail(email))) errs.email = 'Enter a valid work email address.';
     if (password.length < 8) errs.password = 'Use at least 8 characters.';
     if (confirmPassword !== password) errs.confirmPassword = 'Passwords do not match.';
     setErrors(errs);
@@ -115,8 +114,8 @@ export function RegisterWizard() {
     setErrors({});
     try {
       await register({
-        fullName: fullName.trim(),
-        email: email.trim(),
+        fullName: sanitizeText(fullName, 120),
+        email: sanitizeEmail(email),
         password,
         role,
       });

@@ -7,6 +7,7 @@ import {
   isPortalRole,
   listPermissions,
 } from '../rbac.ts';
+import { safeNextPath } from '../security.ts';
 
 describe('RBAC policy engine', () => {
   it('restricts portal access to non-student roles', () => {
@@ -48,5 +49,16 @@ describe('RBAC policy engine', () => {
     assert.equal(getRolePolicy(undefined).role, 'STUDENT');
     assert.equal(listPermissions('STUDENT').length, 0);
     assert.ok(listPermissions('SUPER_ADMIN').includes('approvals:decide'));
+  });
+});
+
+describe('safeNextPath open-redirect guard', () => {
+  it('allows relative internal paths and blocks external/protocol-relative URLs', () => {
+    assert.equal(safeNextPath('/courses'), '/courses');
+    assert.equal(safeNextPath('/approvals?tab=pending'), '/approvals?tab=pending');
+    assert.equal(safeNextPath('https://evil.com'), '/');
+    assert.equal(safeNextPath('//evil.com'), '/');
+    assert.equal(safeNextPath('/\\evil.com'), '/');
+    assert.equal(safeNextPath(null), '/');
   });
 });

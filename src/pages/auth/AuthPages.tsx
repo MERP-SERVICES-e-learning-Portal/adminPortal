@@ -5,8 +5,8 @@ import { Button, Stack, TextInput, useToast } from '@/components/ui';
 import AuthShell from '@/layouts/AuthShell';
 import { useAuth } from '@/store/AuthContext';
 import { ApiError } from '@/lib/http';
-
-const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+import { isPortalRole } from '@/lib/rbac';
+import { isValidEmail, safeNextPath, sanitizeEmail } from '@/lib/security';
 
 function PasswordField({
   label = 'Password',
@@ -53,7 +53,7 @@ function PasswordField({
 export function Login() {
   const { user, login } = useAuth();
   const [params] = useSearchParams();
-  const next = params.get('next');
+  const next = safeNextPath(params.get('next'));
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -66,21 +66,22 @@ export function Login() {
   }>({});
   const [loading, setLoading] = useState(false);
 
-  if (user && user.role !== 'STUDENT') return <Navigate to={next || '/'} replace />;
+  if (user && isPortalRole(user.role)) return <Navigate to={next} replace />;
 
   const submitCredentials = async (e: FormEvent) => {
     e.preventDefault();
     const errs: typeof errors = {};
-    if (!emailOk(email)) errs.email = 'Enter a valid email address.';
+    const cleanEmail = sanitizeEmail(email);
+    if (!isValidEmail(cleanEmail)) errs.email = 'Enter a valid email address.';
     if (!password) errs.password = 'Enter your password.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
     setLoading(true);
     try {
-      const profile = await login(email.trim(), password);
+      const profile = await login(cleanEmail, password);
       toast(`Welcome back, ${profile.fullName.split(' ')[0]}`);
-      navigate(next || '/', { replace: true });
+      navigate(next, { replace: true });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Unable to sign in. Check your credentials.';
       setErrors({ form: msg });

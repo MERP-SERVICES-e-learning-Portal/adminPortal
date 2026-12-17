@@ -26,9 +26,10 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     );
   }
 
-  if (user.role !== 'SUPER_ADMIN' && user.verificationStatus && user.verificationStatus !== 'VERIFIED') {
+  if (user.role !== 'SUPER_ADMIN' && user.verificationStatus !== 'VERIFIED') {
     const policy = getRolePolicy(user.role);
-    const isRejected = user.verificationStatus === 'REJECTED';
+    const statusLabel = user.verificationStatus ?? 'PENDING_REVIEW';
+    const isRejected = statusLabel === 'REJECTED';
 
     const handleRefresh = async () => {
       setChecking(true);
@@ -56,7 +57,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
                 </p>
               </div>
             </div>
-            <Badge tone={isRejected ? 'danger' : 'warning'}>{user.verificationStatus}</Badge>
+            <Badge tone={isRejected ? 'danger' : 'warning'}>{statusLabel}</Badge>
           </div>
 
           <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-body-sm">
