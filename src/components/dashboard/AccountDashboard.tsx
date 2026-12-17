@@ -77,6 +77,9 @@ export function AccountDashboard({ summary }: { summary: AdminDashboardSummary }
       : 0;
 
   const atRiskTotal = engagement ? engagement.atRiskCount + engagement.criticalCount : 0;
+  const engagementTotal = engagement
+    ? engagement.healthyCount + engagement.warningCount + engagement.atRiskCount + engagement.criticalCount
+    : 0;
 
   const engagementChartData = engagement
     ? [
@@ -328,7 +331,7 @@ export function AccountDashboard({ summary }: { summary: AdminDashboardSummary }
             </Card>
           )}
 
-          <Card className="p-6">
+          <Card className="flex flex-col p-6">
             <SectionHeader
               title="Learner Engagement"
               subtitle="Student progress and reminder emails"
@@ -339,11 +342,17 @@ export function AccountDashboard({ summary }: { summary: AdminDashboardSummary }
               }
             />
             {engagement ? (
-              <>
-                <div className="mt-5">
+              <div className="mt-5 flex flex-1 flex-col justify-between gap-5">
+                {engagementTotal > 0 ? (
                   <BarChart data={engagementChartData} height={160} label="Learner engagement" />
-                </div>
-                <div className="mt-5 flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-body-sm">
+                ) : (
+                  <EmptyState
+                    icon={BellRing}
+                    title="No learner activity yet"
+                    description="Engagement tiers will appear here as soon as learners enroll and start your courses."
+                  />
+                )}
+                <div className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-body-sm">
                   <span className="flex items-center gap-2 text-fg-secondary">
                     <MailCheck size={15} className="text-fg-brand" /> Reminders sent today
                   </span>
@@ -354,7 +363,7 @@ export function AccountDashboard({ summary }: { summary: AdminDashboardSummary }
                     )}
                   </span>
                 </div>
-              </>
+              </div>
             ) : (
               <div className="mt-5">
                 <Skeleton className="h-44 w-full" />

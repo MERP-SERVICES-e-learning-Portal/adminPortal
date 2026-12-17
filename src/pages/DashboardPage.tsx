@@ -2,16 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { AccountDashboard } from '@/components/dashboard/AccountDashboard';
 import { SuperAdminDashboard } from '@/components/dashboard/SuperAdminDashboard';
-import { Badge, Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
+import { Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
-import { getRolePolicy } from '@/lib/rbac';
 import { useAuth } from '@/store/AuthContext';
 
 export default function DashboardPage() {
   const { user, can } = useAuth();
   const queryClient = useQueryClient();
   const isSuperAdmin = can('dashboard:platform');
-  const policy = getRolePolicy(user?.role);
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['dashboard'],
@@ -39,9 +37,6 @@ export default function DashboardPage() {
         description={description}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
-            <Badge tone={policy.badgeTone} dot>
-              {policy.label}
-            </Badge>
             <Button to="/reports" variant="secondary" icon={BarChart3}>
               Reports
             </Button>

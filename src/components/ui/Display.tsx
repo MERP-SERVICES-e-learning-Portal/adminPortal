@@ -78,12 +78,12 @@ export function StatCard({ icon, accent = 'brand', label, value, suffix, change,
         {to && <ArrowUpRight size={16} className="hidden shrink-0 text-icon-secondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-fg sm:block" aria-hidden />}
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
-        <span className="min-w-0 truncate text-kpi tabular text-fg max-sm:text-h2">{int}<span className="text-fg-tertiary">{dec}</span>{suffix && <span className="text-fg-tertiary">{suffix}</span>}</span>
+        <span className="min-w-0 truncate text-kpi tabular text-fg max-sm:text-h2">{int}<span className="text-fg-tertiary">{dec}</span>{suffix && <span className="ml-1.5 text-body-md font-medium text-fg-tertiary">{suffix}</span>}</span>
         {children && <span className="shrink-0 max-sm:hidden">{children}</span>}
       </div>
       {(change !== undefined || footer) && (
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line-subtle pt-2.5 text-caption text-fg-secondary">
-          {change !== undefined ? <ChangeBadge value={change} suffix={changeSuffix} /> : <span />}
+        <div className={cn('mt-3 flex items-center gap-2 border-t border-line-subtle pt-2.5 text-caption text-fg-secondary', change !== undefined ? 'justify-between' : 'justify-start')}>
+          {change !== undefined && <ChangeBadge value={change} suffix={changeSuffix} />}
           {footer}
         </div>
       )}
