@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ClipboardList, Copy, Download, Plus, Trash2, X } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Check, ClipboardList, Copy, Download, Eye, Plus, Trash2, X } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { backendApi, type FormFieldDef, type RegistrationFormItem } from '@/lib/backendApi';
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
 export default function FormsBuilderPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [type, setType] = useState<RegistrationFormItem['type']>('EVENT');
@@ -44,10 +45,26 @@ export default function FormsBuilderPage() {
       setTitle('');
       setDescription('');
       setSelectedFormId(created.id);
-      toast('Registration form created and published');
       void queryClient.invalidateQueries({ queryKey: ['forms'] });
+      const publicUrl = `${window.location.origin}/f/${created.slug}`;
+      void modal.response({
+        tone: 'success',
+        badge: created.type,
+        title: 'Form Created & Published',
+        message: 'Your form is live and ready to accept submissions.',
+        details: [
+          { label: 'Title', value: created.title },
+          { label: 'Shareable Link', value: publicUrl, mono: true },
+        ],
+        rawPayload: publicUrl,
+      });
     },
-    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to create form', 'danger'),
+    onError: (err) =>
+      void modal.response({
+        tone: 'danger',
+        title: 'Failed to Create Form',
+        message: err instanceof ApiError ? err.message : 'Unable to create form.',
+      }),
   });
 
   const addField = () => {
@@ -60,14 +77,14 @@ export default function FormsBuilderPage() {
     setNewFieldLabel('');
   };
 
-  const forms = formsData?.items ?? [];
+  const forms = (formsData?.items ?? []).filter((f) => f.type !== 'ONBOARDING');
   const submissions = submissionsData?.items ?? [];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Event & Onboarding Form Builder"
-        description="Build custom event registration and onboarding forms, publish shareable links, and review submissions with automatic confirmation emails."
+        title="Event & Survey Forms"
+        description="Build custom event registration forms and feedback surveys, publish shareable links, and review submissions."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -98,7 +115,6 @@ export default function FormsBuilderPage() {
                   onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
                 >
                   <option value="EVENT">Event Registration</option>
-                  <option value="ONBOARDING">Learner Onboarding</option>
                   <option value="SURVEY">Feedback Survey</option>
                 </select>
               </div>
@@ -165,8 +181,8 @@ export default function FormsBuilderPage() {
           {forms.length === 0 && !isFetching ? (
             <EmptyState
               icon={ClipboardList}
-              title="No forms yet"
-              description="Create your first event registration or onboarding form on the left."
+              title="No event or survey forms yet"
+              description="Create your first event registration or feedback survey form on the left."
             />
           ) : (
             <div className="divide-y divide-line">
@@ -215,13 +231,32 @@ export default function FormsBuilderPage() {
                         <Button
                           variant="secondary"
                           icon={Trash2}
-                          onClick={() =>
-                            void backendApi.forms.remove(form.id).then(() => {
+                          onClick={async () => {
+                            const ok = await modal.confirm({
+                              tone: 'danger',
+                              badge: 'Destructive Action',
+                              title: 'Delete Form?',
+                              message: 'This will permanently delete the form and disable its public submission link.',
+                              confirmLabel: 'Delete Form',
+                              details: [
+                                { label: 'Form', value: form.title },
+                                { label: 'Submissions', value: `${form._count?.submissions ?? 0}` },
+                              ],
+                            });
+                            if (!ok) return;
+                            try {
+                              await backendApi.forms.remove(form.id);
                               toast('Form deleted');
                               if (selectedFormId === form.id) setSelectedFormId(null);
                               void queryClient.invalidateQueries({ queryKey: ['forms'] });
-                            })
-                          }
+                            } catch (err) {
+                              void modal.response({
+                                tone: 'danger',
+                                title: 'Delete Failed',
+                                message: err instanceof ApiError ? err.message : 'Unable to delete form.',
+                              });
+                            }
+                          }}
                         >
                           Delete
                         </Button>
@@ -275,31 +310,91 @@ export default function FormsBuilderPage() {
                       </Badge>
                     </div>
                     <p className="text-caption text-fg-secondary">
-                      {s.submitterEmail} · {new Date(s.submittedAt).toLocaleString()} · {JSON.stringify(s.answersJson)}
+                      {s.submitterEmail} · {new Date(s.submittedAt).toLocaleString()}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      icon={Eye}
+                      onClick={() =>
+                        void modal.inspect({
+                          title: s.submitterName,
+                          subtitle: `${s.submitterEmail} · ${new Date(s.submittedAt).toLocaleString()}`,
+                          badge: {
+                            label: s.status,
+                            tone: s.status === 'APPROVED' ? 'success' : s.status === 'REJECTED' ? 'danger' : 'neutral',
+                          },
+                          details: [
+                            { label: 'Submission ID', value: s.id, mono: true },
+                            ...Object.entries(s.answersJson ?? {}).map(([k, v]) => ({
+                              label: k.replace(/_/g, ' '),
+                              value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                            })),
+                          ],
+                          rawPayload: JSON.stringify(s.answersJson, null, 2),
+                        })
+                      }
+                    >
+                      Inspect
+                    </Button>
                     <Button
                       variant="secondary"
                       icon={Check}
-                      onClick={() =>
-                        void backendApi.forms.decideSubmission(s.id, 'APPROVED').then(() => {
-                          toast('Submission approved');
+                      onClick={async () => {
+                        const ok = await modal.confirm({
+                          tone: 'primary',
+                          title: 'Approve Submission?',
+                          message: `Approve ${s.submitterName}'s submission?`,
+                          confirmLabel: 'Approve',
+                        });
+                        if (!ok) return;
+                        try {
+                          await backendApi.forms.decideSubmission(s.id, 'APPROVED');
                           void queryClient.invalidateQueries({ queryKey: ['forms', 'submissions', selectedFormId] });
-                        })
-                      }
+                          void modal.response({
+                            tone: 'success',
+                            title: 'Submission Approved',
+                            message: `${s.submitterName} (${s.submitterEmail}) has been approved.`,
+                          });
+                        } catch (err) {
+                          void modal.response({
+                            tone: 'danger',
+                            title: 'Update Failed',
+                            message: err instanceof ApiError ? err.message : 'Could not approve submission.',
+                          });
+                        }
+                      }}
                     >
                       Approve
                     </Button>
                     <Button
                       variant="secondary"
                       icon={X}
-                      onClick={() =>
-                        void backendApi.forms.decideSubmission(s.id, 'REJECTED').then(() => {
-                          toast('Submission rejected');
+                      onClick={async () => {
+                        const ok = await modal.confirm({
+                          tone: 'danger',
+                          title: 'Reject Submission?',
+                          message: `Reject ${s.submitterName}'s submission?`,
+                          confirmLabel: 'Reject',
+                        });
+                        if (!ok) return;
+                        try {
+                          await backendApi.forms.decideSubmission(s.id, 'REJECTED');
                           void queryClient.invalidateQueries({ queryKey: ['forms', 'submissions', selectedFormId] });
-                        })
-                      }
+                          void modal.response({
+                            tone: 'info',
+                            title: 'Submission Rejected',
+                            message: `${s.submitterName} (${s.submitterEmail}) has been marked rejected.`,
+                          });
+                        } catch (err) {
+                          void modal.response({
+                            tone: 'danger',
+                            title: 'Update Failed',
+                            message: err instanceof ApiError ? err.message : 'Could not reject submission.',
+                          });
+                        }
+                      }}
                     >
                       Reject
                     </Button>

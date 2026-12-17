@@ -14,6 +14,7 @@ export type Permission =
   | 'marketing:manage'
   | 'mail:ops'
   | 'forms:manage'
+  | 'onboarding:manage'
   | 'storage:manage'
   | 'commerce:read'
   | 'approvals:decide'
@@ -38,6 +39,7 @@ const INSTRUCTOR_PERMISSIONS: Permission[] = [
   'engagement:manage',
   'marketing:manage',
   'forms:manage',
+  'onboarding:manage',
   'storage:manage',
   'automation:manage',
   'profile:manage',
@@ -55,6 +57,7 @@ const ORG_ADMIN_PERMISSIONS: Permission[] = [
   'marketing:manage',
   'mail:ops',
   'forms:manage',
+  'onboarding:manage',
   'storage:manage',
   'commerce:read',
   'automation:manage',
@@ -73,6 +76,7 @@ const SUPER_ADMIN_PERMISSIONS: Permission[] = [
   'marketing:manage',
   'mail:ops',
   'forms:manage',
+  'onboarding:manage',
   'storage:manage',
   'commerce:read',
   'approvals:decide',

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Database, Download, KeyRound, Plus, Trash2, Webhook } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
@@ -15,6 +15,7 @@ function formatBytes(bytes: number): string {
 
 export default function PlatformOpsPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [backupPage, setBackupPage] = useState(1);
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -272,12 +273,31 @@ export default function PlatformOpsPage() {
                 <Button
                   variant="secondary"
                   icon={Trash2}
-                  onClick={() =>
-                    void backendApi.platformOps.deleteWebhook(w.id).then(() => {
+                  onClick={async () => {
+                    const ok = await modal.confirm({
+                      tone: 'danger',
+                      badge: 'Destructive Action',
+                      title: 'Remove Webhook Endpoint?',
+                      message: 'Events will no longer be delivered to this endpoint.',
+                      confirmLabel: 'Remove Webhook',
+                      details: [
+                        { label: 'URL', value: w.url, mono: true },
+                        { label: 'Events', value: w.events.join(', ') },
+                      ],
+                    });
+                    if (!ok) return;
+                    try {
+                      await backendApi.platformOps.deleteWebhook(w.id);
                       toast('Webhook removed');
                       void queryClient.invalidateQueries({ queryKey: ['platform', 'webhooks'] });
-                    })
-                  }
+                    } catch (err) {
+                      void modal.response({
+                        tone: 'danger',
+                        title: 'Removal Failed',
+                        message: err instanceof ApiError ? err.message : 'Unable to remove webhook.',
+                      });
+                    }
+                  }}
                 >
                   Delete
                 </Button>

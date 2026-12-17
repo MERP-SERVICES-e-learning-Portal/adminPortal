@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award, BellRing, BookOpen, Bot, ChevronRight, ClipboardCheck, ClipboardList, CreditCard, Database, FileCheck2, FolderKanban,
-  LayoutDashboard, LogOut, Mail, Megaphone, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, Users, X,
+  LayoutDashboard, LogOut, Mail, Megaphone, Menu as MenuIcon, ScrollText, ShieldCheck, User as UserIcon, UserPlus, Users, X,
 } from 'lucide-react';
 import {
-  AdminFooter, AppShell, Avatar, Badge, Button, IconButton, Logo, Menu, NavItem, NavSection,
+  AdminFooter, AppShell, Avatar, Badge, Button, Dialog, IconButton, Logo, Menu, NavItem, NavSection,
   Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
@@ -16,10 +16,11 @@ import { useAuth } from '@/store/AuthContext';
 
 export const ADMIN_NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
+  { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
   { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing' },
   { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
   { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery & Health', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/forms', icon: ClipboardList, label: 'Event & Onboarding Forms' },
+  { to: '/forms', icon: ClipboardList, label: 'Event & Survey Forms' },
   { to: '/courses', icon: BookOpen, label: 'Courses & Media' },
   { to: '/storage', icon: FolderKanban, label: 'Document Storage' },
   { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI' },
@@ -146,7 +147,7 @@ export default function AdminShell() {
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const toast = useToast();
-  const signOutDialogRef = useRef<HTMLDialogElement>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const name = user?.fullName || 'Administrator';
   const nav = useAdminNav();
 
@@ -166,8 +167,8 @@ export default function AdminShell() {
   const groups: [string, typeof nav][] = [
     ['Overview', nav.filter((n) => n.to === '/')],
     [
-      'Growth, Email & Forms',
-      nav.filter((n) => ['/email-marketing', '/engagement', '/mail-delivery', '/forms'].includes(n.to)),
+      'Onboarding & Growth',
+      nav.filter((n) => ['/onboarding', '/email-marketing', '/engagement', '/mail-delivery', '/forms'].includes(n.to)),
     ],
     [
       'Learning & Storage',
@@ -179,9 +180,9 @@ export default function AdminShell() {
     ],
   ];
 
-  const openSignOut = () => signOutDialogRef.current?.showModal();
+  const openSignOut = () => setSignOutOpen(true);
   const confirmLogout = async () => {
-    signOutDialogRef.current?.close();
+    setSignOutOpen(false);
     await logout();
     toast('You’ve been signed out', 'neutral');
     navigate('/login');
@@ -249,26 +250,26 @@ export default function AdminShell() {
         </main>
       </AppShell>
 
-      <dialog
-        ref={signOutDialogRef}
-        aria-labelledby="signout-title"
-        className="w-full max-w-sm rounded-xl border border-line bg-canvas p-6 text-fg shadow-overlay backdrop:bg-scrim"
+      <Dialog
+        open={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        title="Sign out?"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSignOutOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void confirmLogout()}>
+              Sign out
+            </Button>
+          </>
+        }
       >
-        <h1 id="signout-title" className="text-title-md font-semibold">
-          Sign out?
-        </h1>
-        <p className="mt-1 text-body-sm text-fg-secondary">
-          Your current session token will be revoked on the server.
+        <p className="text-body-md text-fg-secondary">
+          Your current session token will be revoked on the server and you will be returned to the sign-in screen.
         </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => signOutDialogRef.current?.close()}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={() => void confirmLogout()}>
-            Sign out
-          </Button>
-        </div>
-      </dialog>
+      </Dialog>
     </SignOutModalCtx.Provider>
   );
 }

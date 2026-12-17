@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Megaphone, Send, Sparkles, Upload } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi, type EmailCampaignItem } from '@/lib/backendApi';
 import { ApiError, uploadToPresignedUrl } from '@/lib/http';
@@ -16,6 +16,7 @@ const CAMPAIGN_TONE: Record<EmailCampaignItem['status'], 'neutral' | 'warning' |
 
 export default function EmailMarketingPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [title, setTitle] = useState('');
@@ -60,10 +61,26 @@ export default function EmailMarketingPage() {
     mutationFn: (id: string) => backendApi.marketing.sendCampaign(id),
     onMutate: (id) => setSendingId(id),
     onSuccess: (res) => {
-      toast(`Campaign dispatched: ${res.sentCount}/${res.totalRecipients} queued`);
       void queryClient.invalidateQueries({ queryKey: ['marketing', 'campaigns'] });
+      void modal.response({
+        tone: 'success',
+        badge: res.status,
+        title: 'Campaign Dispatched',
+        message: 'Your email campaign has been queued for delivery.',
+        details: [
+          { label: 'Campaign', value: res.title },
+          { label: 'Subject', value: res.subject },
+          { label: 'Audience', value: res.audienceType },
+          { label: 'Queued / Sent', value: `${res.sentCount} / ${res.totalRecipients}` },
+        ],
+      });
     },
-    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to send campaign', 'danger'),
+    onError: (err) =>
+      void modal.response({
+        tone: 'danger',
+        title: 'Campaign Dispatch Failed',
+        message: err instanceof ApiError ? err.message : 'Failed to send campaign.',
+      }),
     onSettled: () => setSendingId(null),
   });
 
@@ -251,7 +268,21 @@ export default function EmailMarketingPage() {
                   <Button
                     icon={Send}
                     loading={sendingId === c.id && sendMutation.isPending}
-                    onClick={() => sendMutation.mutate(c.id)}
+                    onClick={async () => {
+                      const ok = await modal.confirm({
+                        tone: 'primary',
+                        badge: 'Email Dispatch',
+                        title: 'Launch Email Campaign?',
+                        message: 'This will queue personalized emails to all recipients in the selected audience.',
+                        confirmLabel: 'Launch Campaign',
+                        details: [
+                          { label: 'Campaign', value: c.title },
+                          { label: 'Subject', value: c.subject },
+                          { label: 'Audience', value: c.audienceType },
+                        ],
+                      });
+                      if (ok) sendMutation.mutate(c.id);
+                    }}
                   >
                     Launch Campaign
                   </Button>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FolderKanban, Sparkles, Trash2, Upload } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError, uploadToPresignedUrl } from '@/lib/http';
@@ -15,6 +15,7 @@ function formatBytes(bytes: number): string {
 
 export default function StorageVaultPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [folder, setFolder] = useState('/');
@@ -159,18 +160,33 @@ export default function StorageVaultPage() {
                   variant="secondary"
                   icon={Trash2}
                   loading={deletingId === doc.id}
-                  onClick={() => {
+                  onClick={async () => {
+                    const ok = await modal.confirm({
+                      tone: 'danger',
+                      badge: 'Destructive Action',
+                      title: 'Delete Document?',
+                      message: 'This will permanently delete the file from Document Storage.',
+                      confirmLabel: 'Delete File',
+                      details: [
+                        { label: 'File', value: doc.displayName || doc.objectKey.split('/').pop() || doc.id },
+                        { label: 'Size', value: formatBytes(doc.sizeBytes) },
+                      ],
+                    });
+                    if (!ok) return;
                     setDeletingId(doc.id);
-                    void backendApi.storageVault
-                      .remove(doc.id)
-                      .then(() => {
-                        toast('Document deleted');
-                        void refetch();
-                      })
-                      .catch((err) =>
-                        toast(err instanceof ApiError ? err.message : 'Delete failed', 'danger'),
-                      )
-                      .finally(() => setDeletingId(null));
+                    try {
+                      await backendApi.storageVault.remove(doc.id);
+                      toast('Document deleted');
+                      void refetch();
+                    } catch (err) {
+                      void modal.response({
+                        tone: 'danger',
+                        title: 'Delete Failed',
+                        message: err instanceof ApiError ? err.message : 'Unable to delete document.',
+                      });
+                    } finally {
+                      setDeletingId(null);
+                    }
                   }}
                 >
                   Delete

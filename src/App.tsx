@@ -17,6 +17,7 @@ const EmailMarketingPage = lazy(() => import('@/pages/EmailMarketingPage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
 const MailDeliveryPage = lazy(() => import('@/pages/MailDeliveryPage'));
 const FormsBuilderPage = lazy(() => import('@/pages/FormsBuilderPage'));
+const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
 const PublicFormPage = lazy(() => import('@/pages/PublicFormPage'));
 const StorageVaultPage = lazy(() => import('@/pages/StorageVaultPage'));
 const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
@@ -85,6 +86,10 @@ const router = createBrowserRouter([
           {
             path: 'mail-delivery',
             element: <RequirePermission permission="mail:ops">{withSuspense(<MailDeliveryPage />)}</RequirePermission>,
+          },
+          {
+            path: 'onboarding',
+            element: <RequirePermission permission="onboarding:manage">{withSuspense(<OnboardingPage />)}</RequirePermission>,
           },
           {
             path: 'forms',
