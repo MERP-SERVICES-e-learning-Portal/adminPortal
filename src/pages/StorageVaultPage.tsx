@@ -20,6 +20,8 @@ export default function StorageVaultPage() {
   const [folder, setFolder] = useState('/');
   const [q, setQ] = useState('');
   const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [ingestingId, setIngestingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['storage-vault', page, folder, q],
@@ -35,11 +37,13 @@ export default function StorageVaultPage() {
 
   const ingestMutation = useMutation({
     mutationFn: (id: string) => backendApi.marketing.ingestDocument(id),
+    onMutate: (id) => setIngestingId(id),
     onSuccess: (job) => {
       toast(`Extracted ${job.extractedCount} contact email(s) into Email Marketing`);
       void queryClient.invalidateQueries({ queryKey: ['marketing', 'ingestions'] });
     },
     onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to parse document', 'danger'),
+    onSettled: () => setIngestingId(null),
   });
 
   const handleUpload = async (file: File | undefined) => {
@@ -132,7 +136,7 @@ export default function StorageVaultPage() {
                 <Button
                   variant="secondary"
                   icon={Sparkles}
-                  loading={ingestMutation.isPending}
+                  loading={ingestingId === doc.id && ingestMutation.isPending}
                   onClick={() => ingestMutation.mutate(doc.id)}
                 >
                   Parse Contacts
@@ -141,9 +145,12 @@ export default function StorageVaultPage() {
                   variant="secondary"
                   icon={Download}
                   onClick={() =>
-                    void backendApi.storageVault.getDownloadUrl(doc.id).then((res) => {
-                      window.open(res.url, '_blank', 'noopener,noreferrer');
-                    })
+                    void backendApi.storageVault
+                      .getDownloadUrl(doc.id)
+                      .then((res) => window.open(res.url, '_blank', 'noopener,noreferrer'))
+                      .catch((err) =>
+                        toast(err instanceof ApiError ? err.message : 'Download failed', 'danger'),
+                      )
                   }
                 >
                   Download
@@ -151,12 +158,20 @@ export default function StorageVaultPage() {
                 <Button
                   variant="secondary"
                   icon={Trash2}
-                  onClick={() =>
-                    void backendApi.storageVault.remove(doc.id).then(() => {
-                      toast('Document deleted');
-                      void refetch();
-                    })
-                  }
+                  loading={deletingId === doc.id}
+                  onClick={() => {
+                    setDeletingId(doc.id);
+                    void backendApi.storageVault
+                      .remove(doc.id)
+                      .then(() => {
+                        toast('Document deleted');
+                        void refetch();
+                      })
+                      .catch((err) =>
+                        toast(err instanceof ApiError ? err.message : 'Delete failed', 'danger'),
+                      )
+                      .finally(() => setDeletingId(null));
+                  }}
                 >
                   Delete
                 </Button>

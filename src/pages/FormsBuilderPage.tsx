@@ -6,15 +6,11 @@ import { backendApi, type FormFieldDef, type RegistrationFormItem } from '@/lib/
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
-export default function FormsBuilderPage({
-  fixedType,
-}: {
-  fixedType?: 'EVENT' | 'ONBOARDING';
-} = {}) {
+export default function FormsBuilderPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<RegistrationFormItem['type']>(fixedType ?? 'EVENT');
+  const [type, setType] = useState<RegistrationFormItem['type']>('EVENT');
   const [description, setDescription] = useState('');
   const [fields, setFields] = useState<FormFieldDef[]>([
     { id: 'organization', label: 'Organization / School', type: 'text', required: true },
@@ -35,12 +31,11 @@ export default function FormsBuilderPage({
     enabled: Boolean(selectedFormId),
   });
 
-  const activeType = fixedType ?? type;
   const createMutation = useMutation({
     mutationFn: () =>
       backendApi.forms.create({
         title: title.trim(),
-        type: activeType,
+        type,
         description: description.trim() || undefined,
         fields,
         isPublished: true,
@@ -65,27 +60,15 @@ export default function FormsBuilderPage({
     setNewFieldLabel('');
   };
 
-  const allForms = formsData?.items ?? [];
-  const forms = fixedType ? allForms.filter((f) => f.type === fixedType) : allForms;
+  const forms = formsData?.items ?? [];
   const submissions = submissionsData?.items ?? [];
-
-  const pageTitle =
-    fixedType === 'EVENT'
-      ? 'Event Registration Forms'
-      : fixedType === 'ONBOARDING'
-        ? 'Onboarding Forms'
-        : 'Forms';
-
-  const pageDescription =
-    fixedType === 'EVENT'
-      ? 'Create shareable event registration forms and track attendee sign-ups.'
-      : fixedType === 'ONBOARDING'
-        ? 'Build onboarding forms for new learners, partners, and team members.'
-        : 'Build custom registration forms, publish shareable links, and review submissions.';
 
   return (
     <div className="space-y-6">
-      <PageHeader title={pageTitle} description={pageDescription} />
+      <PageHeader
+        title="Event & Onboarding Form Builder"
+        description="Build custom event registration and onboarding forms, publish shareable links, and review submissions with automatic confirmation emails."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
@@ -106,24 +89,22 @@ export default function FormsBuilderPage({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <div className={fixedType ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
-              {!fixedType && (
-                <div className="space-y-1">
-                  <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
-                  <select
-                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                    value={type}
-                    onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
-                  >
-                    <option value="EVENT">Event Registration</option>
-                    <option value="ONBOARDING">Learner Onboarding</option>
-                    <option value="SURVEY">Feedback Survey</option>
-                  </select>
-                </div>
-              )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
+                <select
+                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
+                  value={type}
+                  onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
+                >
+                  <option value="EVENT">Event Registration</option>
+                  <option value="ONBOARDING">Learner Onboarding</option>
+                  <option value="SURVEY">Feedback Survey</option>
+                </select>
+              </div>
               <TextInput
                 label="Description"
-                placeholder={fixedType === 'ONBOARDING' ? 'Short welcome note for new members' : 'Short subtitle for attendees'}
+                placeholder="Short subtitle for attendees"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -202,6 +183,22 @@ export default function FormsBuilderPage({
                         <Badge tone="neutral">{form._count?.submissions ?? 0} submissions</Badge>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            void backendApi.forms
+                              .togglePublish(form.id, !form.isPublished)
+                              .then(() => {
+                                toast(form.isPublished ? 'Form unpublished' : 'Form published');
+                                void queryClient.invalidateQueries({ queryKey: ['forms'] });
+                              })
+                              .catch((err) =>
+                                toast(err instanceof ApiError ? err.message : 'Update failed', 'danger'),
+                              )
+                          }
+                        >
+                          {form.isPublished ? 'Unpublish' : 'Publish'}
+                        </Button>
                         <Button
                           variant="secondary"
                           icon={Copy}

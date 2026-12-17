@@ -20,7 +20,6 @@ export type Permission =
   | 'automation:manage'
   | 'platform:ops'
   | 'audit:read'
-  | 'reports:read'
   | 'profile:manage';
 
 export interface RolePolicy {
@@ -41,7 +40,6 @@ const INSTRUCTOR_PERMISSIONS: Permission[] = [
   'forms:manage',
   'storage:manage',
   'automation:manage',
-  'reports:read',
   'profile:manage',
 ];
 
@@ -60,7 +58,6 @@ const ORG_ADMIN_PERMISSIONS: Permission[] = [
   'storage:manage',
   'commerce:read',
   'automation:manage',
-  'reports:read',
   'profile:manage',
 ];
 
@@ -82,7 +79,6 @@ const SUPER_ADMIN_PERMISSIONS: Permission[] = [
   'automation:manage',
   'platform:ops',
   'audit:read',
-  'reports:read',
   'profile:manage',
 ];
 
@@ -143,32 +139,4 @@ export function hasAnyPermission(
 
 export function listPermissions(role?: BackendRole | null): Permission[] {
   return Array.from(getRolePolicy(role).permissions);
-}
-
-export const PERMISSION_LABELS: Record<Permission, string> = {
-  'dashboard:platform': 'Platform Command Center',
-  'dashboard:org': 'Organization Overview',
-  'dashboard:instructor': 'Teaching Studio',
-  'courses:read': 'View Courses & Lessons',
-  'courses:write': 'Create & Edit Courses',
-  'students:read': 'Manage Learners',
-  'kyc:review': 'Review Identity Documents',
-  'assessments:manage': 'Grade Assessments',
-  'certificates:read': 'Issue & View Certificates',
-  'engagement:manage': 'Send Learner Reminders',
-  'marketing:manage': 'Email Marketing Campaigns',
-  'mail:ops': 'Mail Delivery & Health',
-  'forms:manage': 'Registration & Onboarding Forms',
-  'storage:manage': 'Document Storage',
-  'commerce:read': 'View Revenue & Orders',
-  'approvals:decide': 'Approve Team & Course Requests',
-  'automation:manage': 'Manage Automations',
-  'platform:ops': 'System Health & Backups',
-  'audit:read': 'View Activity History',
-  'reports:read': 'View & Export Reports',
-  'profile:manage': 'Manage Account & Password',
-};
-
-export function getPermissionLabel(permission: Permission): string {
-  return PERMISSION_LABELS[permission] ?? permission;
 }

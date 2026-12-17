@@ -77,16 +77,67 @@ export default function PublicFormPage() {
           <TextInput label="Full Name" required value={name} onChange={(e) => setName(e.target.value)} />
           <TextInput label="Email Address" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
 
-          {fields.map((field) => (
-            <TextInput
-              key={field.id}
-              label={`${field.label}${field.required ? ' *' : ''}`}
-              type={field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text'}
-              required={Boolean(field.required)}
-              value={String(answers[field.id] ?? '')}
-              onChange={(e) => setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
-            />
-          ))}
+          {fields.map((field) => {
+            if (field.type === 'textarea') {
+              return (
+                <div key={field.id} className="space-y-1">
+                  <label className="block text-caption font-medium text-fg-secondary">
+                    {field.label}{field.required ? ' *' : ''}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required={Boolean(field.required)}
+                    className="w-full rounded-lg border border-line bg-surface p-3 text-body-sm text-fg"
+                    value={String(answers[field.id] ?? '')}
+                    onChange={(e) => setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                  />
+                </div>
+              );
+            }
+            if (field.type === 'checkbox') {
+              return (
+                <label key={field.id} className="flex items-center gap-2 text-body-sm text-fg">
+                  <input
+                    type="checkbox"
+                    required={Boolean(field.required)}
+                    checked={Boolean(answers[field.id])}
+                    onChange={(e) => setAnswers((prev) => ({ ...prev, [field.id]: e.target.checked }))}
+                  />
+                  <span>{field.label}{field.required ? ' *' : ''}</span>
+                </label>
+              );
+            }
+            if (field.type === 'select') {
+              return (
+                <div key={field.id} className="space-y-1">
+                  <label className="block text-caption font-medium text-fg-secondary">
+                    {field.label}{field.required ? ' *' : ''}
+                  </label>
+                  <select
+                    required={Boolean(field.required)}
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
+                    value={String(answers[field.id] ?? '')}
+                    onChange={(e) => setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                  >
+                    <option value="">Select…</option>
+                    {(field.options ?? []).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+              );
+            }
+            return (
+              <TextInput
+                key={field.id}
+                label={`${field.label}${field.required ? ' *' : ''}`}
+                type={field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text'}
+                required={Boolean(field.required)}
+                value={String(answers[field.id] ?? '')}
+                onChange={(e) => setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
+              />
+            );
+          })}
 
           <Button type="submit" loading={submitMutation.isPending}>
             Submit Registration
