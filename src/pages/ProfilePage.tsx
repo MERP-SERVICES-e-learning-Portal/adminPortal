@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Building2, KeyRound, Save, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Building2, KeyRound, Laptop, LogOut, Save, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { Avatar, Badge, Button, Card, PageHeader, SectionHeader, TextInput, useToast } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
@@ -9,6 +10,7 @@ import { useAuth } from '@/store/AuthContext';
 export default function ProfilePage() {
   const { user, refreshProfile } = useAuth();
   const toast = useToast();
+  const queryClient = useQueryClient();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -19,6 +21,29 @@ export default function ProfilePage() {
 
   const policy = getRolePolicy(user?.role);
   const permissions = listPermissions(user?.role);
+
+  const { data: sessions = [], isFetching: sessionsLoading } = useQuery({
+    queryKey: ['auth', 'sessions'],
+    queryFn: () => backendApi.auth.listSessions(),
+  });
+
+  const revokeSessionMutation = useMutation({
+    mutationFn: (sessionId: string) => backendApi.auth.revokeSession(sessionId),
+    onSuccess: () => {
+      toast('Session revoked');
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] });
+    },
+    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to revoke session', 'danger'),
+  });
+
+  const revokeAllMutation = useMutation({
+    mutationFn: () => backendApi.auth.revokeAllSessions(),
+    onSuccess: (res) => {
+      toast(`Revoked ${res.revokedCount} active session(s)`);
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] });
+    },
+    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to revoke sessions', 'danger'),
+  });
 
   const handleProfileSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -58,7 +83,7 @@ export default function ProfilePage() {
     <div className="space-y-6">
       <PageHeader
         title="Account, Security &amp; Access"
-        description="Manage your administrator profile, authentication credentials, and active RBAC permissions."
+        description="Manage your administrator profile, authentication credentials, active sessions, and RBAC permissions."
       />
 
       <Card className="flex flex-col gap-4 bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -146,6 +171,55 @@ export default function ProfilePage() {
               {perm}
             </Badge>
           ))}
+        </div>
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SectionHeader
+            title={
+              <span className="flex items-center gap-2">
+                <Laptop size={17} className="text-fg-brand" />
+                Active Sessions &amp; Devices ({sessions.length})
+              </span>
+            }
+            subtitle="Inspect active refresh-token sessions and revoke compromised devices."
+          />
+          {sessions.length > 0 && (
+            <Button
+              variant="secondary"
+              icon={LogOut}
+              loading={revokeAllMutation.isPending}
+              onClick={() => revokeAllMutation.mutate()}
+            >
+              Revoke All Sessions
+            </Button>
+          )}
+        </div>
+        <div className="mt-4 divide-y divide-line">
+          {sessions.length === 0 && !sessionsLoading ? (
+            <p className="py-2 text-body-sm text-fg-secondary">No active sessions recorded yet.</p>
+          ) : (
+            sessions.map((s) => (
+              <div key={s.id} className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0">
+                  <div className="truncate text-body-sm font-medium text-fg">
+                    {s.userAgent || 'Browser / API Client'}
+                  </div>
+                  <div className="text-caption text-fg-secondary">
+                    IP: {s.ipAddress || 'unknown'} · Last active {new Date(s.lastActiveAt).toLocaleString()}
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  loading={revokeSessionMutation.isPending}
+                  onClick={() => revokeSessionMutation.mutate(s.id)}
+                >
+                  Revoke
+                </Button>
+              </div>
+            ))
+          )}
         </div>
       </Card>
     </div>

@@ -10,36 +10,28 @@ import {
   Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
-import { getRolePolicy, isPortalRole, type Permission } from '@/lib/rbac';
+import { backendApi } from '@/lib/backendApi';
 import { useEventStream } from '@/lib/useEventStream';
 import { useAuth } from '@/store/AuthContext';
 
-export interface AdminNavEntry {
-  to: string;
-  icon: typeof LayoutDashboard;
-  label: string;
-  end?: boolean;
-  permission?: Permission;
-}
-
-export const ADMIN_NAV: AdminNavEntry[] = [
+export const ADMIN_NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/courses', icon: BookOpen, label: 'Courses & S3 Media', permission: 'courses:read' },
-  { to: '/students', icon: Users, label: 'Learners', permission: 'students:read' },
-  { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', permission: 'kyc:review' },
-  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI', permission: 'assessments:manage' },
-  { to: '/certificates', icon: Award, label: 'Certificates', permission: 'certificates:read' },
-  { to: '/engagement', icon: BellRing, label: 'Engagement & Mail', permission: 'engagement:manage' },
-  { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', permission: 'commerce:read' },
-  { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', permission: 'approvals:decide' },
-  { to: '/automation', icon: Bot, label: 'Automation & DLQ', permission: 'automation:manage' },
-  { to: '/platform', icon: Database, label: 'Platform Ops', permission: 'platform:ops' },
-  { to: '/audit', icon: ScrollText, label: 'Audit Log', permission: 'audit:read' },
+  { to: '/courses', icon: BookOpen, label: 'Courses & S3 Media' },
+  { to: '/students', icon: Users, label: 'Learners', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments & AI' },
+  { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/engagement', icon: BellRing, label: 'Engagement & Mail' },
+  { to: '/commerce', icon: CreditCard, label: 'Revenue & Coupons', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/approvals', icon: ShieldCheck, label: 'Super Admin Approvals', roles: ['SUPER_ADMIN'] },
+  { to: '/automation', icon: Bot, label: 'Automation & DLQ' },
+  { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
+  { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
 ];
 
 export function useAdminNav() {
-  const { can } = useAuth();
-  return ADMIN_NAV.filter((n) => !n.permission || can(n.permission));
+  const { user } = useAuth();
+  return ADMIN_NAV.filter((n) => !n.roles || (user && n.roles.includes(user.role)));
 }
 
 export function AdminDrawerTrigger() {
@@ -146,50 +138,38 @@ const SignOutModalCtx = createContext<() => void>(() => {});
 export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 
 export default function AdminShell() {
-  const { user, logout, can } = useAuth();
+  const { user, logout } = useAuth();
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const toast = useToast();
   const signOutDialogRef = useRef<HTMLDialogElement>(null);
   const name = user?.fullName || 'Administrator';
-  const policy = getRolePolicy(user?.role);
   const nav = useAdminNav();
 
-  useEventStream(Boolean(user && isPortalRole(user.role)), (evt) => {
+  useEventStream(Boolean(user), (evt) => {
     toast(`Live sync: ${evt.type}`, 'neutral');
   });
 
-  const groups: [string, typeof nav][] = can('dashboard:platform')
-    ? [
-        ['Command Center', nav.filter((n) => n.to === '/')],
-        [
-          'Four-Eyes Governance',
-          nav.filter((n) => ['/approvals', '/verifications', '/students', '/courses', '/certificates'].includes(n.to)),
-        ],
-        [
-          'Infrastructure & Audit',
-          nav.filter((n) => ['/platform', '/audit', '/automation', '/commerce', '/engagement', '/assignments'].includes(n.to)),
-        ],
-      ]
-    : can('dashboard:org')
-      ? [
-          ['Workspace', nav.filter((n) => n.to === '/')],
-          [
-            'Curriculum & Learners',
-            nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates'].includes(n.to)),
-          ],
-          [
-            'Commerce & Engagement',
-            nav.filter((n) => ['/commerce', '/engagement', '/automation'].includes(n.to)),
-          ],
-        ]
-      : [
-          ['Teaching Studio', nav.filter((n) => n.to === '/')],
-          [
-            'Courses & Assessments',
-            nav.filter((n) => ['/courses', '/assignments', '/engagement', '/automation'].includes(n.to)),
-          ],
-        ];
+  useEffect(() => {
+    if (!user) return;
+    void backendApi.platformOps.heartbeat().catch(() => undefined);
+    const id = setInterval(() => {
+      void backendApi.platformOps.heartbeat().catch(() => undefined);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [user]);
+
+  const groups: [string, typeof nav][] = [
+    ['Overview', nav.filter((n) => n.to === '/')],
+    [
+      'Learning & Governance',
+      nav.filter((n) => ['/courses', '/students', '/verifications', '/assignments', '/certificates', '/engagement', '/commerce'].includes(n.to)),
+    ],
+    [
+      'Super Admin & Ops',
+      nav.filter((n) => ['/approvals', '/automation', '/platform', '/audit'].includes(n.to)),
+    ],
+  ];
 
   const openSignOut = () => signOutDialogRef.current?.showModal();
   const confirmLogout = async () => {
@@ -218,15 +198,8 @@ export default function AdminShell() {
         }
       >
         <TopBar
-          title={policy.scopeLabel}
-          crumbs={[
-            {
-              label: can('dashboard:platform')
-                ? 'MERP Root Governance'
-                : user?.organization?.name || 'Organization Account',
-              to: '/',
-            },
-          ]}
+          title="MERP Portal"
+          crumbs={[{ label: user?.organization?.name || 'Organization', to: '/' }]}
           leading={
             <div className="flex items-center gap-2">
               <AdminDrawerTrigger />
@@ -235,8 +208,8 @@ export default function AdminShell() {
           }
           actions={
             <>
-              <Badge tone={policy.badgeTone} dot className="max-xl:hidden">
-                {can('dashboard:platform') ? 'ROOT · SUPER ADMIN' : policy.label}
+              <Badge tone="brand" dot className="max-xl:hidden">
+                {user?.role || 'PORTAL'}
               </Badge>
               <ThemeToggle variant="icon" />
               <Menu

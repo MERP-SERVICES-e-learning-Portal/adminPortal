@@ -3,7 +3,6 @@ import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from '
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
 import { RequireAdmin, RequirePermission } from '@/pages/auth/RequireAdmin';
-import type { Permission } from '@/lib/rbac';
 import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
@@ -21,11 +20,10 @@ const PlatformOpsPage = lazy(() => import('@/pages/PlatformOpsPage'));
 const AuditPage = lazy(() => import('@/pages/AuditPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 
-function withSuspense(node: JSX.Element, permission?: Permission) {
-  const guarded = permission ? <RequirePermission permission={permission}>{node}</RequirePermission> : node;
+function withSuspense(node: JSX.Element) {
   return (
     <ErrorBoundary>
-      <Suspense fallback={<PageSkeleton />}>{guarded}</Suspense>
+      <Suspense fallback={<PageSkeleton />}>{node}</Suspense>
     </ErrorBoundary>
   );
 }
@@ -55,18 +53,39 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: withSuspense(<DashboardPage />) },
-          { path: 'courses', element: withSuspense(<CoursesPage />, 'courses:read') },
-          { path: 'students', element: withSuspense(<StudentsPage />, 'students:read') },
-          { path: 'verifications', element: withSuspense(<VerificationsPage />, 'kyc:review') },
-          { path: 'assignments', element: withSuspense(<AssignmentsPage />, 'assessments:manage') },
-          { path: 'certificates', element: withSuspense(<CertificatesPage />, 'certificates:read') },
-          { path: 'commerce', element: withSuspense(<CommercePage />, 'commerce:read') },
-          { path: 'engagement', element: withSuspense(<EngagementPage />, 'engagement:manage') },
-          { path: 'approvals', element: withSuspense(<ApprovalsPage />, 'approvals:decide') },
-          { path: 'automation', element: withSuspense(<AutomationPage />, 'automation:manage') },
-          { path: 'platform', element: withSuspense(<PlatformOpsPage />, 'platform:ops') },
-          { path: 'audit', element: withSuspense(<AuditPage />, 'audit:read') },
-          { path: 'profile', element: withSuspense(<ProfilePage />, 'profile:manage') },
+          { path: 'courses', element: withSuspense(<CoursesPage />) },
+          {
+            path: 'students',
+            element: <RequirePermission permission="students:read">{withSuspense(<StudentsPage />)}</RequirePermission>,
+          },
+          {
+            path: 'verifications',
+            element: <RequirePermission permission="kyc:review">{withSuspense(<VerificationsPage />)}</RequirePermission>,
+          },
+          { path: 'assignments', element: withSuspense(<AssignmentsPage />) },
+          {
+            path: 'certificates',
+            element: <RequirePermission permission="certificates:read">{withSuspense(<CertificatesPage />)}</RequirePermission>,
+          },
+          {
+            path: 'commerce',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<CommercePage />)}</RequirePermission>,
+          },
+          { path: 'engagement', element: withSuspense(<EngagementPage />) },
+          {
+            path: 'approvals',
+            element: <RequirePermission permission="approvals:decide">{withSuspense(<ApprovalsPage />)}</RequirePermission>,
+          },
+          { path: 'automation', element: withSuspense(<AutomationPage />) },
+          {
+            path: 'platform',
+            element: <RequirePermission permission="platform:ops">{withSuspense(<PlatformOpsPage />)}</RequirePermission>,
+          },
+          {
+            path: 'audit',
+            element: <RequirePermission permission="audit:read">{withSuspense(<AuditPage />)}</RequirePermission>,
+          },
+          { path: 'profile', element: withSuspense(<ProfilePage />) },
           { path: '*', element: <NotFound /> },
         ],
       },
