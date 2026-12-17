@@ -27,9 +27,11 @@ export function NavItem({ to, icon: Icon, label, end, badge }: { to: string; ico
   const { collapsed } = useSidebar();
   return (
     <NavLink to={to} end={end} data-ds="NavItem" title={collapsed ? label : undefined}
-      className={({ isActive }) => cn('group relative flex h-9 items-center gap-2.5 rounded-lg text-label-lg transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        collapsed ? 'justify-center px-0' : 'px-2.5',
-        isActive ? 'bg-canvas text-fg shadow-sm ring-1 ring-[var(--color-border-default)]' : 'text-fg-secondary hover:bg-canvas/70 hover:text-fg')}>
+      className={({ isActive }) => cn('group relative flex h-10 items-center gap-3 rounded-lg text-label-lg transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        collapsed ? 'justify-center px-0' : 'px-3',
+        isActive
+          ? 'bg-canvas text-fg font-semibold shadow-sm ring-1 ring-[var(--color-border-default)] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-brand'
+          : 'text-fg-secondary hover:bg-canvas/70 hover:text-fg')}>
       {({ isActive }) => (
         <>
           <Icon size={17} strokeWidth={2} className={cn('shrink-0 transition-transform duration-200 group-hover:scale-105', isActive && 'text-fg-brand')} aria-hidden />
@@ -82,8 +84,8 @@ export function Sidebar({ children, footer, logoTo }: { children: ReactNode; foo
     <aside
       data-ds="Sidebar"
       className={cn(
-        'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-canvas transition-[width] duration-200 ease-out lg:flex',
-        collapsed ? 'w-[68px]' : 'w-60',
+        'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface/40 transition-[width] duration-200 ease-out lg:flex',
+        collapsed ? 'w-[68px]' : 'w-64',
       )}
     >
       <div className={cn('flex h-14 shrink-0 items-center border-b border-line', collapsed ? 'justify-center px-2' : 'justify-between px-3.5')}>
