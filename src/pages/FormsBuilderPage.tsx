@@ -6,11 +6,15 @@ import { backendApi, type FormFieldDef, type RegistrationFormItem } from '@/lib/
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
-export default function FormsBuilderPage() {
+export default function FormsBuilderPage({
+  fixedType,
+}: {
+  fixedType?: 'EVENT' | 'ONBOARDING';
+} = {}) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<RegistrationFormItem['type']>('EVENT');
+  const [type, setType] = useState<RegistrationFormItem['type']>(fixedType ?? 'EVENT');
   const [description, setDescription] = useState('');
   const [fields, setFields] = useState<FormFieldDef[]>([
     { id: 'organization', label: 'Organization / School', type: 'text', required: true },
@@ -31,11 +35,12 @@ export default function FormsBuilderPage() {
     enabled: Boolean(selectedFormId),
   });
 
+  const activeType = fixedType ?? type;
   const createMutation = useMutation({
     mutationFn: () =>
       backendApi.forms.create({
         title: title.trim(),
-        type,
+        type: activeType,
         description: description.trim() || undefined,
         fields,
         isPublished: true,
@@ -60,15 +65,27 @@ export default function FormsBuilderPage() {
     setNewFieldLabel('');
   };
 
-  const forms = formsData?.items ?? [];
+  const allForms = formsData?.items ?? [];
+  const forms = fixedType ? allForms.filter((f) => f.type === fixedType) : allForms;
   const submissions = submissionsData?.items ?? [];
+
+  const pageTitle =
+    fixedType === 'EVENT'
+      ? 'Event Registration Forms'
+      : fixedType === 'ONBOARDING'
+        ? 'Onboarding Forms'
+        : 'Forms';
+
+  const pageDescription =
+    fixedType === 'EVENT'
+      ? 'Create shareable event registration forms and track attendee sign-ups.'
+      : fixedType === 'ONBOARDING'
+        ? 'Build onboarding forms for new learners, partners, and team members.'
+        : 'Build custom registration forms, publish shareable links, and review submissions.';
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Event & Onboarding Form Builder"
-        description="Build custom event registration and onboarding forms, publish shareable links, and review submissions with automatic confirmation emails."
-      />
+      <PageHeader title={pageTitle} description={pageDescription} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
@@ -89,22 +106,24 @@ export default function FormsBuilderPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
-                <select
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                  value={type}
-                  onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
-                >
-                  <option value="EVENT">Event Registration</option>
-                  <option value="ONBOARDING">Learner Onboarding</option>
-                  <option value="SURVEY">Feedback Survey</option>
-                </select>
-              </div>
+            <div className={fixedType ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
+              {!fixedType && (
+                <div className="space-y-1">
+                  <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
+                  <select
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
+                    value={type}
+                    onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
+                  >
+                    <option value="EVENT">Event Registration</option>
+                    <option value="ONBOARDING">Learner Onboarding</option>
+                    <option value="SURVEY">Feedback Survey</option>
+                  </select>
+                </div>
+              )}
               <TextInput
                 label="Description"
-                placeholder="Short subtitle for attendees"
+                placeholder={fixedType === 'ONBOARDING' ? 'Short welcome note for new members' : 'Short subtitle for attendees'}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />

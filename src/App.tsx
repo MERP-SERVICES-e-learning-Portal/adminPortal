@@ -87,6 +87,14 @@ const router = createBrowserRouter([
             element: <RequirePermission permission="mail:ops">{withSuspense(<MailDeliveryPage />)}</RequirePermission>,
           },
           {
+            path: 'event-forms',
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage fixedType="EVENT" />)}</RequirePermission>,
+          },
+          {
+            path: 'onboarding-forms',
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage fixedType="ONBOARDING" />)}</RequirePermission>,
+          },
+          {
             path: 'forms',
             element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage />)}</RequirePermission>,
           },
