@@ -1,11 +1,11 @@
-.PHONY: help install dev build preview typecheck test check docker-dev docker-dev-down docker-prod docker-prod-down docker-build docker-logs docker-down k8s-render k8s-apply k8s-status clean
+.PHONY: help install dev build preview typecheck test check docker-dev docker-prod docker-build docker-down k8s-render k8s-apply k8s-status clean
 
 IMAGE_NAME ?= ghcr.io/samabim-1/merp-admin-portal
 IMAGE_TAG  ?= latest
 K8S_DIR    ?= k8s/base
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install exact dependencies from lockfile
 	npm ci
@@ -27,27 +27,17 @@ test: ## Run unit test suite
 
 check: test typecheck build ## Run all quality checks (test, typecheck, build)
 
-docker-dev: ## Start containerized dev environment with Vite HMR (:5173)
-	docker compose -f docker-compose.dev.yml up --build
-
-docker-dev-down: ## Stop dev containers
-	docker compose -f docker-compose.dev.yml down
+docker-dev: ## Start containerized dev environment with HMR
+	docker compose --profile dev up --build
 
 docker-build: ## Build production non-root Docker image
 	docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .
 
-docker-prod: ## Start hardened production container locally (:8080)
-	docker compose -f docker-compose.prod.yml up --build -d
+docker-prod: ## Start production container locally on :8080
+	docker compose --profile prod up --build -d
 
-docker-prod-down: ## Stop production containers
-	docker compose -f docker-compose.prod.yml down
-
-docker-logs: ## Tail production container logs
-	docker compose -f docker-compose.prod.yml logs -f
-
-docker-down: ## Stop all dev and prod containers
-	docker compose -f docker-compose.dev.yml down
-	docker compose -f docker-compose.prod.yml down
+docker-down: ## Stop all compose containers
+	docker compose --profile dev --profile prod down
 
 k8s-render: ## Render Kustomize manifests for inspection
 	kubectl kustomize $(K8S_DIR)

@@ -13,6 +13,7 @@ const EVENT_QUERY_KEYS: Record<string, string[][]> = {
   'governance.approval_requested': [['dashboard'], ['approvals'], ['verifications'], ['audit-logs']],
   'governance.approval_decided': [['dashboard'], ['approvals'], ['courses'], ['students'], ['verifications'], ['audit-logs']],
   'certificate.issued': [['dashboard'], ['certificates']],
+  'order.paid': [['dashboard'], ['commerce'], ['students']],
   'course.completed': [['dashboard'], ['certificates'], ['students']],
   'submission.ai_grade_requested': [['assessments']],
   'assessment.failed': [['assessments']],

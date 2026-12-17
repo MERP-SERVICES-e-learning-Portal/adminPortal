@@ -1,28 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ScrollText } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, useToast } from '@/components/ui';
-import { backendApi, type BackendAuditLog } from '@/lib/backendApi';
-import { ApiError } from '@/lib/http';
+import { Badge, Button, Card, EmptyState, PageHeader } from '@/components/ui';
+import { PaginationBar } from '@/components/PaginationBar';
+import { backendApi } from '@/lib/backendApi';
 
 export default function AuditPage() {
-  const toast = useToast();
-  const [logs, setLogs] = useState<BackendAuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setLogs(await backendApi.superAdmin.listAuditLogs());
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Audit logs require Super Admin access', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const [page, setPage] = useState(1);
+  const { data, isFetching: loading, refetch } = useQuery({
+    queryKey: ['audit-logs', page],
+    queryFn: ({ signal }) => backendApi.superAdmin.listAuditLogs({ page, limit: 50, signal }),
+  });
+  const logs = data?.items ?? [];
 
   return (
     <div className="space-y-6">
@@ -30,7 +19,7 @@ export default function AuditPage() {
         title="Immutable Audit Log"
         description="Cryptographically ordered governance, verification, and system mutation trail."
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={loading}>
             Refresh
           </Button>
         }
@@ -59,6 +48,15 @@ export default function AuditPage() {
             </div>
           ))}
         </Card>
+      )}
+
+      {data && (
+        <PaginationBar
+          page={data.page}
+          totalPages={data.totalPages}
+          total={data.total}
+          onPageChange={setPage}
+        />
       )}
     </div>
   );

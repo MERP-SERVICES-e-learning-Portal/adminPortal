@@ -63,6 +63,10 @@ export interface BackendCourse {
   description: string;
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   passingScore: number;
+  priceCents: number;
+  currency: string;
+  category: string;
+  version?: number;
   createdAt: string;
   modules?: Array<{
     id: string;
@@ -96,6 +100,31 @@ export interface AutomationRuleItem {
   configJson: Record<string, unknown>;
   isActive: boolean;
   createdAt: string;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface PageParams {
+  page?: number;
+  limit?: number;
+  q?: string;
+  signal?: AbortSignal;
+}
+
+function toQueryString(params?: PageParams): string {
+  if (!params) return '';
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  const str = qs.toString();
+  return str ? `?${str}` : '';
 }
 
 export interface DlqJobItem {
@@ -221,14 +250,22 @@ export const backendApi = {
     getDashboard() {
       return apiRequest<AdminDashboardSummary>('/admin/dashboard');
     },
-    listOrgCourses() {
-      return apiRequest<BackendCourse[]>('/admin/courses');
+    listOrgCourses(params?: PageParams) {
+      return apiRequest<PaginatedResult<BackendCourse>>(`/admin/courses${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
     },
-    listStudents() {
-      return apiRequest<StudentSummaryItem[]>('/admin/students');
+    listStudents(params?: PageParams) {
+      return apiRequest<PaginatedResult<StudentSummaryItem>>(
+        `/admin/students${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
     },
-    listCertificates() {
-      return apiRequest<CertificateRecordItem[]>('/admin/certificates');
+    listCertificates(params?: PageParams) {
+      return apiRequest<PaginatedResult<CertificateRecordItem>>(
+        `/admin/certificates${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
     },
     listPendingVerifications() {
       return apiRequest<PendingVerificationItem[]>('/admin/verifications/pending');
@@ -241,6 +278,12 @@ export const backendApi = {
     },
     requestPublishCourse(courseId: string, reason?: string) {
       return apiRequest<ApprovalRequestItem>(`/admin/courses/${courseId}/request-publish`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+    requestArchiveCourse(courseId: string, reason?: string) {
+      return apiRequest<ApprovalRequestItem>(`/admin/courses/${courseId}/request-archive`, {
         method: 'POST',
         body: JSON.stringify({ reason }),
       });
@@ -267,14 +310,19 @@ export const backendApi = {
         body: JSON.stringify({ decision, decisionNote }),
       });
     },
-    listAuditLogs() {
-      return apiRequest<BackendAuditLog[]>('/super-admin/audit-logs');
+    listAuditLogs(params?: PageParams) {
+      return apiRequest<PaginatedResult<BackendAuditLog>>(
+        `/super-admin/audit-logs${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
     },
   },
 
   courses: {
-    listPublished() {
-      return apiRequest<BackendCourse[]>('/courses');
+    listPublished(params?: PageParams) {
+      return apiRequest<PaginatedResult<BackendCourse>>(`/courses${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
     },
     search(q: string) {
       return apiRequest<BackendCourse[]>(`/courses/search?q=${encodeURIComponent(q)}`);
@@ -282,7 +330,15 @@ export const backendApi = {
     getById(courseId: string) {
       return apiRequest<BackendCourse>(`/courses/${courseId}`);
     },
-    create(dto: { title: string; slug: string; description: string; passingScore?: number }) {
+    create(dto: {
+      title: string;
+      slug: string;
+      description: string;
+      passingScore?: number;
+      priceCents?: number;
+      currency?: string;
+      category?: string;
+    }) {
       return apiRequest<BackendCourse>('/courses', {
         method: 'POST',
         body: JSON.stringify(dto),
@@ -376,6 +432,11 @@ export const backendApi = {
         body: JSON.stringify(dto),
       });
     },
+    aiGenerate(lessonId: string) {
+      return apiRequest<AssessmentItem>(`/assessments/lessons/${lessonId}/ai-generate`, {
+        method: 'POST',
+      });
+    },
     listSubmissions(assessmentId: string) {
       return apiRequest<SubmissionItem[]>(`/assessments/${assessmentId}/submissions`);
     },
@@ -390,6 +451,43 @@ export const backendApi = {
         learner: string;
         course: string;
       }>(`/certificates/verify/${encodeURIComponent(hash)}`, { skipAuth: true });
+    },
+  },
+
+  commerce: {
+    listOrders(params?: PageParams) {
+      return apiRequest<{
+        totalRevenueCents: number;
+        paidOrdersCount: number;
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+        orders: Array<{
+          id: string;
+          amountCents: number;
+          currency: string;
+          status: string;
+          createdAt: string;
+          user: { fullName: string; email: string };
+          course: { title: string };
+          coupon?: { code: string; discountPct: number } | null;
+        }>;
+        coupons: Array<{
+          id: string;
+          code: string;
+          discountPct: number;
+          maxUses: number;
+          usedCount: number;
+          isActive: boolean;
+        }>;
+      }>(`/commerce/orders${toQueryString(params)}`, { signal: params?.signal });
+    },
+    createCoupon(dto: { code: string; discountPct: number; maxUses?: number }) {
+      return apiRequest('/commerce/coupons', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
     },
   },
 };
