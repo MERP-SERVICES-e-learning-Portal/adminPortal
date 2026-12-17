@@ -17,6 +17,7 @@ const EVENT_QUERY_KEYS: Record<string, string[][]> = {
   'course.completed': [['dashboard'], ['certificates'], ['students']],
   'submission.ai_grade_requested': [['assessments']],
   'assessment.failed': [['assessments']],
+  'engagement.at_risk': [['engagement'], ['dashboard']],
 };
 
 export function useEventStream(
