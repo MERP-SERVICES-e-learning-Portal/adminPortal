@@ -1,48 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { ShieldOff, Users } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, SearchField, useToast } from '@/components/ui';
+import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi, type StudentSummaryItem } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
 
 export default function StudentsPage() {
   const toast = useToast();
-  const [students, setStudents] = useState<StudentSummaryItem[]>([]);
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setStudents(await backendApi.admin.listStudents());
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load students', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
+  const { data, isFetching: loading, refetch } = useQuery({
+    queryKey: ['students', query.trim(), page],
+    queryFn: ({ signal }) => backendApi.admin.listStudents({ page, limit: 20, q: query.trim(), signal }),
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const suspendMutation = useMutation({
+    mutationFn: (student: StudentSummaryItem) =>
+      backendApi.admin.requestSuspendUser(student.id, `Suspension requested for ${student.email}`),
+    onSuccess: () => toast('Suspension request submitted to Super Admin vetting queue'),
+    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to request suspension', 'danger'),
+  });
 
-  const requestSuspend = async (student: StudentSummaryItem) => {
-    try {
-      await backendApi.admin.requestSuspendUser(
-        student.id,
-        `Suspension requested for ${student.email}`,
-      );
-      toast('Suspension request submitted to Super Admin vetting queue');
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to request suspension', 'danger');
-    }
-  };
-
-  const filtered = students.filter(
-    (s) =>
-      !query.trim() ||
-      s.fullName.toLowerCase().includes(query.trim().toLowerCase()) ||
-      s.email.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const students = data?.items ?? [];
 
   return (
     <div className="space-y-6">
@@ -50,7 +31,7 @@ export default function StudentsPage() {
         title="Learners & Verification Status"
         description="Organization learners backed by PostgreSQL with Maker-Checker suspension governance."
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={loading}>
             Refresh
           </Button>
         }
@@ -58,12 +39,15 @@ export default function StudentsPage() {
 
       <SearchField
         value={query}
-        onChange={setQuery}
+        onChange={(v) => {
+          setQuery(v);
+          setPage(1);
+        }}
         placeholder="Filter by name or email..."
         className="max-w-sm"
       />
 
-      {filtered.length === 0 && !loading ? (
+      {students.length === 0 && !loading ? (
         <EmptyState
           icon={Users}
           title="No learners found"
@@ -71,7 +55,7 @@ export default function StudentsPage() {
         />
       ) : (
         <Card className="divide-y divide-line overflow-hidden">
-          {filtered.map((s) => (
+          {students.map((s) => (
             <div
               key={s.id}
               className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
@@ -94,7 +78,7 @@ export default function StudentsPage() {
                   size="small"
                   variant="ghost"
                   icon={ShieldOff}
-                  onClick={() => void requestSuspend(s)}
+                  onClick={() => suspendMutation.mutate(s)}
                 >
                   Request Suspend
                 </Button>
@@ -102,6 +86,15 @@ export default function StudentsPage() {
             </div>
           ))}
         </Card>
+      )}
+
+      {data && (
+        <PaginationBar
+          page={data.page}
+          totalPages={data.totalPages}
+          total={data.total}
+          onPageChange={setPage}
+        />
       )}
     </div>
   );

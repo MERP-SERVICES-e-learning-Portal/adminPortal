@@ -2,18 +2,22 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, BookOpen, Plus, Send, UploadCloud } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, SearchField, TextInput, useToast } from '@/components/ui';
-import { backendApi, type BackendCourse, type CourseAnalyticsSummary } from '@/lib/backendApi';
+import { PaginationBar } from '@/components/PaginationBar';
+import { backendApi, type BackendCourse, type CourseAnalyticsSummary, type PaginatedResult } from '@/lib/backendApi';
 import { ApiError, uploadToPresignedUrl } from '@/lib/http';
 
 export default function BackendCoursesPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   // Create course form
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
+  const [priceUsd, setPriceUsd] = useState('49');
+  const [category, setCategory] = useState('Engineering');
   const [creating, setCreating] = useState(false);
 
   // Selected course detail, module/lesson forms & analytics
@@ -24,13 +28,11 @@ export default function BackendCoursesPage() {
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [uploadingLessonId, setUploadingLessonId] = useState<string | null>(null);
 
-  const { data: courses = [], isFetching: loading, refetch: loadCourses } = useQuery<BackendCourse[]>({
-    queryKey: ['courses', query.trim()],
-    queryFn: () =>
-      query.trim()
-        ? backendApi.courses.search(query.trim())
-        : backendApi.admin.listOrgCourses(),
+  const { data: coursesPage, isFetching: loading, refetch: loadCourses } = useQuery<PaginatedResult<BackendCourse>>({
+    queryKey: ['courses', query.trim(), page],
+    queryFn: ({ signal }) => backendApi.admin.listOrgCourses({ page, limit: 20, q: query.trim(), signal }),
   });
+  const courses = coursesPage?.items ?? [];
 
   const selectCourse = async (courseId: string) => {
     try {
@@ -54,6 +56,9 @@ export default function BackendCoursesPage() {
         title: title.trim(),
         slug: slug.trim(),
         description: description.trim() || title.trim(),
+        priceCents: Math.max(0, Math.round((Number(priceUsd) || 0) * 100)),
+        currency: 'USD',
+        category: category.trim() || 'Engineering',
       });
       toast('Draft course created');
       setTitle('');
@@ -111,6 +116,15 @@ export default function BackendCoursesPage() {
     }
   };
 
+  const handleRequestArchive = async (courseId: string) => {
+    try {
+      await backendApi.admin.requestArchiveCourse(courseId, 'Course scheduled for archival.');
+      toast('Archive request submitted to Super Admin vetting queue');
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'Failed to request archive', 'danger');
+    }
+  };
+
   const handleVideoUpload = async (lessonId: string, file: File) => {
     setUploadingLessonId(lessonId);
     setUploadPct(0);
@@ -159,7 +173,20 @@ export default function BackendCoursesPage() {
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Enterprise backend engineering"
           />
-          <div className="md:col-span-3">
+          <TextInput
+            label="Price (USD)"
+            type="number"
+            value={priceUsd}
+            onChange={(e) => setPriceUsd(e.target.value)}
+            placeholder="49"
+          />
+          <TextInput
+            label="Category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="Engineering"
+          />
+          <div className="self-end">
             <Button type="submit" icon={Plus} loading={creating}>
               Create draft course
             </Button>
@@ -168,7 +195,7 @@ export default function BackendCoursesPage() {
       </Card>
 
       <div className="flex items-center justify-between gap-3">
-        <SearchField value={query} onChange={setQuery} placeholder="Search courses..." className="max-w-sm" />
+        <SearchField value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Search courses..." className="max-w-sm" />
         <Button variant="secondary" onClick={() => void loadCourses()} loading={loading}>
           Refresh
         </Button>
@@ -189,7 +216,9 @@ export default function BackendCoursesPage() {
                   <span className="truncate font-semibold text-fg">{c.title}</span>
                   <Badge tone={c.status === 'PUBLISHED' ? 'success' : 'warning'}>{c.status}</Badge>
                 </div>
-                <p className="truncate text-caption text-fg-secondary">{c.description}</p>
+                <p className="truncate text-caption text-fg-secondary">
+                  {c.category} · {c.priceCents > 0 ? `$${(c.priceCents / 100).toFixed(2)}` : 'Free'} · {c.description}
+                </p>
               </div>
               <Button size="small" variant="secondary" onClick={() => void selectCourse(c.id)}>
                 Manage
@@ -199,6 +228,15 @@ export default function BackendCoursesPage() {
         </div>
       )}
 
+      {coursesPage && (
+        <PaginationBar
+          page={coursesPage.page}
+          totalPages={coursesPage.totalPages}
+          total={coursesPage.total}
+          onPageChange={setPage}
+        />
+      )}
+
       {selected && (
         <Card className="space-y-5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -206,11 +244,18 @@ export default function BackendCoursesPage() {
               <h2 className="text-title-md font-semibold">{selected.title}</h2>
               <p className="text-caption text-fg-secondary">ID: <code>{selected.id}</code> · Status: {selected.status}</p>
             </div>
-            {selected.status === 'DRAFT' && (
-              <Button icon={Send} onClick={() => void handleRequestPublish(selected.id)}>
-                Request Super Admin Publish
-              </Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {selected.status === 'DRAFT' && (
+                <Button icon={Send} onClick={() => void handleRequestPublish(selected.id)}>
+                  Request Super Admin Publish
+                </Button>
+              )}
+              {selected.status === 'PUBLISHED' && (
+                <Button variant="ghost" onClick={() => void handleRequestArchive(selected.id)}>
+                  Request Archive
+                </Button>
+              )}
+            </div>
           </div>
 
           {analytics && (

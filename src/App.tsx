@@ -12,6 +12,7 @@ const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
 const CertificatesPage = lazy(() => import('@/pages/CertificatesPage'));
+const CommercePage = lazy(() => import('@/pages/CommercePage'));
 const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
 const AutomationPage = lazy(() => import('@/pages/AutomationPage'));
 const AuditPage = lazy(() => import('@/pages/AuditPage'));
@@ -55,6 +56,7 @@ const router = createBrowserRouter([
           { path: 'verifications', element: withSuspense(<VerificationsPage />) },
           { path: 'assignments', element: withSuspense(<AssignmentsPage />) },
           { path: 'certificates', element: withSuspense(<CertificatesPage />) },
+          { path: 'commerce', element: withSuspense(<CommercePage />) },
           { path: 'approvals', element: withSuspense(<ApprovalsPage />) },
           { path: 'automation', element: withSuspense(<AutomationPage />) },
           { path: 'audit', element: withSuspense(<AuditPage />) },

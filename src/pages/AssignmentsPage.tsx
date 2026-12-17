@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Plus } from 'lucide-react';
+import { ClipboardCheck, Plus, Sparkles } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
 import {
   backendApi,
@@ -29,7 +29,8 @@ export default function AssignmentsPage() {
   const loadCourses = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await backendApi.admin.listOrgCourses();
+      const res = await backendApi.admin.listOrgCourses({ page: 1, limit: 50 });
+      const list = res.items;
       setCourses(list);
       if (list[0]) {
         setSelectedCourseId(list[0].id);
@@ -77,6 +78,22 @@ export default function AssignmentsPage() {
     courses
       .find((c) => c.id === selectedCourseId)
       ?.modules?.flatMap((m) => m.lessons) || [];
+
+  const [generatingAi, setGeneratingAi] = useState(false);
+
+  const handleAiGenerateQuiz = async () => {
+    if (!lessonId) return;
+    setGeneratingAi(true);
+    try {
+      await backendApi.assessments.aiGenerate(lessonId);
+      toast('AI Mastery Quiz generated and saved');
+      await loadAssessments(selectedCourseId);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : 'AI quiz generation failed', 'danger');
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
 
   const handleCreateAssessment = async (e: FormEvent) => {
     e.preventDefault();
@@ -210,9 +227,18 @@ export default function AssignmentsPage() {
                 placeholder="Dual-write inconsistency"
               />
             )}
-            <div className="md:col-span-2">
+            <div className="flex flex-wrap gap-2 md:col-span-2">
               <Button type="submit" icon={Plus} loading={creating}>
                 Create assessment
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                icon={Sparkles}
+                loading={generatingAi}
+                onClick={() => void handleAiGenerateQuiz()}
+              >
+                AI Generate 5-Question Quiz
               </Button>
             </div>
           </form>

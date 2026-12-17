@@ -106,14 +106,18 @@ export default function VerificationsPage() {
             </div>
 
             <div className="overflow-hidden rounded-lg border border-line bg-surface p-3">
-              <a
-                href={selected.presignedDocumentUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 text-label-md font-medium text-fg-link hover:underline"
-              >
-                <ShieldAlert size={16} /> Open presigned S3 document in secure tab
-              </a>
+              {/^https?:\/\//i.test(selected.presignedDocumentUrl) ? (
+                <a
+                  href={selected.presignedDocumentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-label-md font-medium text-fg-link hover:underline"
+                >
+                  <ShieldAlert size={16} /> Open presigned S3 document in secure tab
+                </a>
+              ) : (
+                <span className="text-caption text-fg-danger">Blocked unsafe document URL</span>
+              )}
             </div>
 
             <TextInput

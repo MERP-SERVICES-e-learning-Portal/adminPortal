@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Award, CheckCircle2, Search } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
-import { backendApi, type CertificateRecordItem } from '@/lib/backendApi';
+import { PaginationBar } from '@/components/PaginationBar';
+import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
 
 export default function CertificatesPage() {
   const toast = useToast();
-  const [certs, setCerts] = useState<CertificateRecordItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
   const [hashInput, setHashInput] = useState('');
   const [verifiedResult, setVerifiedResult] = useState<{
     valid: boolean;
@@ -16,20 +17,11 @@ export default function CertificatesPage() {
     issuedAt: string;
   } | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setCerts(await backendApi.admin.listCertificates());
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load certificates', 'danger');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data, isFetching: loading, refetch } = useQuery({
+    queryKey: ['certificates', page],
+    queryFn: ({ signal }) => backendApi.admin.listCertificates({ page, limit: 20, signal }),
+  });
+  const certs = data?.items ?? [];
 
   const handleVerify = async (e: FormEvent) => {
     e.preventDefault();
@@ -50,7 +42,7 @@ export default function CertificatesPage() {
         title="Certificates & Cryptographic Verification"
         description="Issued SHA-256 verifiable completion certificates stored in S3."
         actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
+          <Button variant="secondary" onClick={() => void refetch()} loading={loading}>
             Refresh
           </Button>
         }
@@ -106,6 +98,15 @@ export default function CertificatesPage() {
             </div>
           ))}
         </Card>
+      )}
+
+      {data && (
+        <PaginationBar
+          page={data.page}
+          totalPages={data.totalPages}
+          total={data.total}
+          onPageChange={setPage}
+        />
       )}
     </div>
   );
