@@ -1,13 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Eye, Plus, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ClipboardCheck, Download, Eye, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, TextInput, useModal } from '@/components/ui';
+import {
+  DEFAULT_WORKSPACE_CONFIG,
+  PracticalWorkspaceEditor,
+  type PracticalWorkspaceConfig,
+} from './PracticalWorkspaceEditor';
 import {
   backendApi,
   type AssessmentItem,
   type BackendCourse,
   type SubmissionItem,
 } from '@/lib/backendApi';
+import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
+
+interface DraftQuestion {
+  id: string;
+  prompt: string;
+  correctAnswer: string;
+  points: string;
+}
 
 export function CourseAssessmentsTab({
   course,
@@ -25,14 +38,18 @@ export function CourseAssessmentsTab({
 
   const [lessonId, setLessonId] = useState(lessons[0]?.id ?? '');
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT'>('QUIZ');
-  const [prompt, setPrompt] = useState('');
-  const [correctAnswer, setCorrectAnswer] = useState('');
+  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE'>('CODE_CHALLENGE');
+  const [passingScore, setPassingScore] = useState('70');
+  const [questions, setQuestions] = useState<DraftQuestion[]>([
+    { id: 'q1', prompt: '', correctAnswer: '', points: '25' },
+  ]);
+  const [workspaceConfig, setWorkspaceConfig] = useState<PracticalWorkspaceConfig>(DEFAULT_WORKSPACE_CONFIG);
   const [creating, setCreating] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
 
   const [selectedAssessmentId, setSelectedAssessmentId] = useState(assessments[0]?.id ?? '');
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
+  const [subFilter, setSubFilter] = useState<'ALL' | 'PASSED' | 'FAILED' | 'PENDING'>('ALL');
 
   useEffect(() => {
     if (!lessonId && lessons[0]) setLessonId(lessons[0].id);
@@ -55,33 +72,72 @@ export function CourseAssessmentsTab({
       .catch(() => setSubmissions([]));
   }, [selectedAssessmentId]);
 
+  const filteredSubmissions = useMemo(() => {
+    return submissions.filter((s) => {
+      if (subFilter === 'ALL') return true;
+      if (subFilter === 'PENDING') return !s.grade;
+      if (subFilter === 'PASSED') return Boolean(s.grade?.passed);
+      return Boolean(s.grade && !s.grade.passed);
+    });
+  }, [submissions, subFilter]);
+
+  const addQuestionRow = () => {
+    setQuestions((prev) => [
+      ...prev,
+      { id: `q_${Date.now()}_${prev.length + 1}`, prompt: '', correctAnswer: '', points: '25' },
+    ]);
+  };
+
+  const updateQuestion = (id: string, patch: Partial<DraftQuestion>) => {
+    setQuestions((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  };
+
+  const removeQuestion = (id: string) => {
+    if (questions.length <= 1) return;
+    setQuestions((prev) => prev.filter((q) => q.id !== id));
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!lessonId || !title.trim() || !prompt.trim()) return;
+    const validQuestions = questions.filter((q) => q.prompt.trim());
+    if (!lessonId || !title.trim() || validQuestions.length === 0) return;
+
     setCreating(true);
     try {
       const created = await backendApi.assessments.create(lessonId, {
         title: title.trim(),
         type,
-        passingScore: 70,
-        questions: [
-          {
-            prompt: prompt.trim(),
-            correctAnswer: type === 'QUIZ' ? correctAnswer.trim() : undefined,
-            points: 10,
-          },
-        ],
+        passingScore: Math.min(100, Math.max(1, Number(passingScore) || 70)),
+        rubricJson:
+          type !== 'QUIZ'
+            ? {
+                criteria: workspaceConfig.rubricCriteria,
+                workspace: workspaceConfig,
+              }
+            : undefined,
+        questions: validQuestions.map((q) => ({
+          prompt: q.prompt.trim(),
+          correctAnswer: type === 'QUIZ' ? q.correctAnswer.trim() : undefined,
+          points: Math.max(1, Number(q.points) || 10),
+        })),
       });
       setTitle('');
-      setPrompt('');
-      setCorrectAnswer('');
+      setQuestions([{ id: 'q1', prompt: '', correctAnswer: '', points: '25' }]);
       setSelectedAssessmentId(created.id);
       await onRefreshAssessments();
       void modal.response({
         tone: 'success',
         badge: type,
-        title: 'Assessment Created',
-        message: `"${created.title}" is now attached to the selected lesson.`,
+        title: 'Assessment & Workspace Created',
+        message: `"${created.title}" has been synced to the lesson with ${validQuestions.length} question(s).`,
+        details: [
+          { label: 'Assessment', value: created.title },
+          { label: 'Mode', value: type },
+          { label: 'Passing Score', value: `${passingScore}%` },
+          ...(type !== 'QUIZ'
+            ? [{ label: 'Synced Workspace', value: workspaceConfig.mode }]
+            : []),
+        ],
       });
     } catch (err) {
       void modal.response({
@@ -123,7 +179,7 @@ export function CourseAssessmentsTab({
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-title-lg text-fg">Add Course Assessment</h3>
+            <h3 className="text-title-lg text-fg">Author Practical Assessment</h3>
             {lessons.length > 0 && (
               <Button
                 size="small"
@@ -141,7 +197,7 @@ export function CourseAssessmentsTab({
             <EmptyState
               icon={ClipboardCheck}
               title="Add lessons first"
-              description="Assessments attach to lessons in your curriculum."
+              description="Assessments and practical labs attach directly to curriculum lessons."
             />
           ) : (
             <form onSubmit={(e) => void handleCreate(e)} className="space-y-3">
@@ -165,41 +221,96 @@ export function CourseAssessmentsTab({
                 </div>
                 <div>
                   <label htmlFor="studio-type" className="mb-1.5 block text-caption font-medium text-fg-secondary">
-                    Grading Mode
+                    Evaluation Mode
                   </label>
                   <select
                     id="studio-type"
                     value={type}
-                    onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT')}
+                    onChange={(e) =>
+                      setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')
+                    }
                     className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
                   >
+                    <option value="CODE_CHALLENGE">CODE CHALLENGE (In-Course Editor)</option>
+                    <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
                     <option value="QUIZ">QUIZ (Auto-Grade)</option>
-                    <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric)</option>
                   </select>
                 </div>
               </div>
-              <TextInput
-                label="Assessment Title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Module Mastery Check"
-              />
-              <TextInput
-                label="Question Prompt"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Explain how idempotency keys prevent duplicate charges."
-              />
-              {type === 'QUIZ' && (
+
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
                 <TextInput
-                  label="Expected Answer"
-                  value={correctAnswer}
-                  onChange={(e) => setCorrectAnswer(e.target.value)}
-                  placeholder="Deduplication key per request"
+                  label="Assessment Title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Lab 1: Idempotent API Handler"
                 />
+                <TextInput
+                  label="Pass %"
+                  type="number"
+                  value={passingScore}
+                  onChange={(e) => setPassingScore(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2.5 rounded-lg border border-line p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-caption font-semibold text-fg-secondary">
+                    Questions &amp; Tasks ({questions.length})
+                  </span>
+                  <Button type="button" size="small" variant="secondary" icon={Plus} onClick={addQuestionRow}>
+                    Add Question
+                  </Button>
+                </div>
+                {questions.map((q, idx) => (
+                  <div key={q.id} className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-caption font-semibold text-fg">Task / Question {idx + 1}</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          value={q.points}
+                          onChange={(e) => updateQuestion(q.id, { points: e.target.value })}
+                          className="w-16 rounded border border-line bg-canvas px-2 py-1 text-caption text-fg"
+                          aria-label="Points"
+                        />
+                        <span className="text-caption text-fg-secondary">pts</span>
+                        {questions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeQuestion(q.id)}
+                            className="text-fg-danger hover:opacity-80"
+                            aria-label="Remove question"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <TextInput
+                      label=""
+                      value={q.prompt}
+                      onChange={(e) => updateQuestion(q.id, { prompt: e.target.value })}
+                      placeholder="Prompt or coding task instructions..."
+                    />
+                    {type === 'QUIZ' && (
+                      <TextInput
+                        label=""
+                        value={q.correctAnswer}
+                        onChange={(e) => updateQuestion(q.id, { correctAnswer: e.target.value })}
+                        placeholder="Expected exact answer..."
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {type !== 'QUIZ' && (
+                <PracticalWorkspaceEditor value={workspaceConfig} onChange={setWorkspaceConfig} />
               )}
+
               <Button type="submit" icon={Plus} loading={creating}>
-                Create Assessment
+                Create &amp; Sync Assessment
               </Button>
             </form>
           )}
@@ -214,7 +325,7 @@ export function CourseAssessmentsTab({
             <EmptyState
               icon={ClipboardCheck}
               title="No assessments yet"
-              description="Create a quiz/assignment on the left or generate an AI mastery quiz."
+              description="Create a practical task or quiz on the left or generate an AI mastery quiz."
             />
           ) : (
             <div className="divide-y divide-line">
@@ -233,7 +344,8 @@ export function CourseAssessmentsTab({
                         <Badge tone="brand">{a.type}</Badge>
                       </div>
                       <p className="text-caption text-fg-secondary">
-                        Pass: {a.passingScore}% · {a._count.submissions} submissions
+                        Lesson: {a.lesson?.title || '—'} · Pass: {a.passingScore}% · {a._count.questions} Qs ·{' '}
+                        {a._count.submissions} submissions
                       </p>
                     </div>
                     <Button
@@ -241,7 +353,7 @@ export function CourseAssessmentsTab({
                       variant={isSelected ? 'primary' : 'secondary'}
                       onClick={() => setSelectedAssessmentId(a.id)}
                     >
-                      Submissions
+                      Logs ({a._count.submissions})
                     </Button>
                   </div>
                 );
@@ -252,18 +364,64 @@ export function CourseAssessmentsTab({
       </div>
 
       {selectedAssessmentId && (
-        <Card className="space-y-3 p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-title-lg text-fg">Learner Submissions</h3>
-            <Badge tone="neutral">{submissions.length}</Badge>
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-title-lg text-fg">Submission &amp; Grading Logs</h3>
+              <p className="text-caption text-fg-secondary">
+                Inspect learner answers, submitted code, AI rubric evaluations, and pass/fail outcomes.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-lg border border-line bg-surface p-0.5">
+                {(['ALL', 'PASSED', 'FAILED', 'PENDING'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSubFilter(st)}
+                    className={`rounded-md px-2.5 py-1 text-caption font-medium transition ${
+                      subFilter === st ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+              {filteredSubmissions.length > 0 && (
+                <Button
+                  size="small"
+                  variant="secondary"
+                  icon={Download}
+                  onClick={() =>
+                    exportCsv(
+                      `assessment-logs-${selectedAssessmentId.slice(0, 8)}.csv`,
+                      [
+                        { header: 'Learner', value: (s) => s.enrollment.user.fullName },
+                        { header: 'Email', value: (s) => s.enrollment.user.email },
+                        { header: 'Status', value: (s) => s.status },
+                        { header: 'Score', value: (s) => (s.grade ? `${s.grade.score}/${s.grade.maxScore}` : 'Pending') },
+                        { header: 'Passed', value: (s) => (s.grade?.passed ? 'YES' : 'NO') },
+                        { header: 'AI Graded', value: (s) => (s.grade?.gradedByAi ? 'YES' : 'NO') },
+                        { header: 'Feedback', value: (s) => s.grade?.feedback ?? '' },
+                        { header: 'Submitted At', value: (s) => s.submittedAt },
+                      ],
+                      filteredSubmissions,
+                    )
+                  }
+                >
+                  Export Logs
+                </Button>
+              )}
+            </div>
           </div>
-          {submissions.length === 0 ? (
+
+          {filteredSubmissions.length === 0 ? (
             <p className="text-body-sm text-fg-secondary">
-              No learner submissions recorded for this assessment yet.
+              No learner submissions match this filter yet.
             </p>
           ) : (
             <div className="divide-y divide-line">
-              {submissions.map((sub) => (
+              {filteredSubmissions.map((sub) => (
                 <div
                   key={sub.id}
                   className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
@@ -271,8 +429,10 @@ export function CourseAssessmentsTab({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-fg">{sub.enrollment.user.fullName}</span>
-                      <Badge tone={sub.grade?.passed ? 'success' : 'warning'}>{sub.status}</Badge>
-                      {sub.grade?.gradedByAi && <Badge tone="brand">AI Graded</Badge>}
+                      <Badge tone={sub.grade?.passed ? 'success' : sub.grade ? 'danger' : 'highlight'}>
+                        {sub.grade ? (sub.grade.passed ? 'PASSED' : 'FAILED') : sub.status}
+                      </Badge>
+                      {sub.grade?.gradedByAi && <Badge tone="brand">AI Rubric</Badge>}
                     </div>
                     <p className="text-caption text-fg-secondary">
                       {sub.enrollment.user.email} · {new Date(sub.submittedAt).toLocaleString()}
@@ -286,23 +446,25 @@ export function CourseAssessmentsTab({
                     onClick={() =>
                       void modal.inspect({
                         title: sub.enrollment.user.fullName,
-                        subtitle: sub.enrollment.user.email,
+                        subtitle: `${sub.enrollment.user.email} · Submitted ${new Date(sub.submittedAt).toLocaleString()}`,
                         badge: {
                           label: sub.grade?.gradedByAi ? 'AI GRADED' : sub.status,
                           tone: sub.grade?.passed ? 'success' : 'highlight',
                         },
                         details: [
                           { label: 'Submission ID', value: sub.id, mono: true },
+                          { label: 'Status', value: sub.status },
                           {
                             label: 'Score',
                             value: sub.grade ? `${sub.grade.score} / ${sub.grade.maxScore}` : 'Pending',
                           },
-                          { label: 'Feedback', value: sub.grade?.feedback || 'No feedback recorded.' },
+                          { label: 'Feedback Log', value: sub.grade?.feedback || 'No feedback recorded.' },
                         ],
+                        rawPayload: JSON.stringify(sub.answersJson ?? {}, null, 2),
                       })
                     }
                   >
-                    Inspect
+                    Inspect Log &amp; Code
                   </Button>
                 </div>
               ))}

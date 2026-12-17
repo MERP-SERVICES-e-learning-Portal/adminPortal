@@ -1,18 +1,17 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, PageHeader, TextInput, useModal } from '@/components/ui';
 import { backendApi, type ApprovalRequestItem } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
 import { useAuth } from '@/store/AuthContext';
 
 export default function ApprovalsPage() {
   const { user } = useAuth();
-  const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [active, setActive] = useState<{ item: ApprovalRequestItem; decision: 'APPROVE' | 'REJECT' } | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
   const { data: approvals = [], isFetching, refetch } = useQuery({
     queryKey: ['approvals'],
@@ -23,21 +22,39 @@ export default function ApprovalsPage() {
     mutationFn: (vars: { id: string; decision: 'APPROVE' | 'REJECT'; note?: string }) =>
       backendApi.superAdmin.decideApproval(vars.id, vars.decision, vars.note),
     onSuccess: (_data, vars) => {
-      toast(`Request ${vars.decision === 'APPROVE' ? 'approved & executed' : 'rejected'}`);
-      dialogRef.current?.close();
+      const target = active?.item;
       setActive(null);
       void queryClient.invalidateQueries({ queryKey: ['approvals'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+      void modal.response({
+        tone: vars.decision === 'APPROVE' ? 'success' : 'info',
+        badge: vars.decision,
+        title: vars.decision === 'APPROVE' ? 'Request Approved & Executed' : 'Request Rejected',
+        message:
+          vars.decision === 'APPROVE'
+            ? 'The maker-checker action has been approved and executed.'
+            : 'The request has been rejected and logged in the audit trail.',
+        details: target
+          ? [
+              { label: 'Action', value: target.actionType },
+              { label: 'Target ID', value: target.targetResourceId, mono: true },
+            ]
+          : undefined,
+      });
     },
     onError: (err) => {
-      toast(err instanceof ApiError ? err.message : 'Decision failed', 'danger');
+      void modal.response({
+        tone: 'danger',
+        title: 'Governance Decision Failed',
+        message: err instanceof ApiError ? err.message : 'Decision failed.',
+      });
     },
   });
 
   const openDecision = (item: ApprovalRequestItem, decision: 'APPROVE' | 'REJECT') => {
     setActive({ item, decision });
     setDecisionNote('');
-    dialogRef.current?.showModal();
   };
 
   return (
@@ -105,31 +122,19 @@ export default function ApprovalsPage() {
         </div>
       )}
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="decision-dialog-title"
+      <Dialog
+        open={Boolean(active)}
         onClose={() => setActive(null)}
-        className="w-full max-w-lg rounded-xl border border-line bg-canvas p-6 text-fg shadow-overlay backdrop:bg-scrim"
-      >
-        {active && (
-          <div className="space-y-4">
-            <h1 id="decision-dialog-title" className="text-title-md font-semibold">
-              {active.decision === 'APPROVE' ? 'Approve & Execute Action' : 'Reject Request'}
-            </h1>
-            <p className="text-body-sm text-fg-secondary">
-              Action: <strong>{active.item.actionType}</strong> · Target: <code>{active.item.targetResourceId}</code>
-            </p>
-            <TextInput
-              label="Decision note"
-              value={decisionNote}
-              onChange={(e) => setDecisionNote(e.target.value)}
-              placeholder="Optional governance note for audit log"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => dialogRef.current?.close()}>
+        title={active?.decision === 'APPROVE' ? 'Approve & Execute Action' : 'Reject Request'}
+        size="md"
+        footer={
+          active && (
+            <>
+              <Button variant="ghost" onClick={() => setActive(null)}>
                 Cancel
               </Button>
               <Button
+                variant={active.decision === 'REJECT' ? 'danger' : 'primary'}
                 onClick={() =>
                   decideMutation.mutate({
                     id: active.item.id,
@@ -141,10 +146,25 @@ export default function ApprovalsPage() {
               >
                 Confirm {active.decision}
               </Button>
-            </div>
+            </>
+          )
+        }
+      >
+        {active && (
+          <div className="space-y-4">
+            <p className="text-body-sm text-fg-secondary">
+              Action: <strong>{active.item.actionType}</strong> · Target:{' '}
+              <code className="mono-id">{active.item.targetResourceId}</code>
+            </p>
+            <TextInput
+              label="Decision note"
+              value={decisionNote}
+              onChange={(e) => setDecisionNote(e.target.value)}
+              placeholder="Optional governance note for audit log"
+            />
           </div>
         )}
-      </dialog>
+      </Dialog>
     </div>
   );
 }

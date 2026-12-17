@@ -1,4 +1,4 @@
-import { Archive, BookOpen, Clock, Layers, Plus, Send, Users } from 'lucide-react';
+import { Archive, BookOpen, Clock, Eye, Layers, Pencil, Plus, Send, Trash2, Users } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui';
 import type { BackendCourse, CourseAnalyticsSummary } from '@/lib/backendApi';
 
@@ -14,14 +14,20 @@ export function CourseHeroHeader({
   course,
   analytics,
   onAddModule,
+  onEditCourse,
+  onLivePreview,
   onRequestPublish,
   onRequestArchive,
+  onRequestDelete,
 }: {
   course: BackendCourse;
   analytics: CourseAnalyticsSummary | null;
   onAddModule: () => void;
+  onEditCourse: () => void;
+  onLivePreview: () => void;
   onRequestPublish: () => void;
   onRequestArchive: () => void;
+  onRequestDelete: () => void;
 }) {
   const modules = course.modules ?? [];
   const totalLessons = modules.reduce((sum, m) => sum + m.lessons.length, 0);
@@ -77,6 +83,12 @@ export function CourseHeroHeader({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button variant="secondary" icon={Eye} onClick={onLivePreview}>
+              Live Preview
+            </Button>
+            <Button variant="secondary" icon={Pencil} onClick={onEditCourse}>
+              Edit Course
+            </Button>
             <Button variant="secondary" icon={Plus} onClick={onAddModule}>
               Add Module
             </Button>
@@ -90,6 +102,9 @@ export function CourseHeroHeader({
                 Request Archive
               </Button>
             )}
+            <Button variant="danger" icon={Trash2} onClick={onRequestDelete}>
+              Delete
+            </Button>
           </div>
         </div>
       </div>

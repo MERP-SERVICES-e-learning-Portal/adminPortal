@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Eye, Plus, Sparkles } from 'lucide-react';
+import { ClipboardCheck, Download, Eye, Plus, Sparkles } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
+import {
+  DEFAULT_WORKSPACE_CONFIG,
+  PracticalWorkspaceEditor,
+  type PracticalWorkspaceConfig,
+} from '@/components/courses/PracticalWorkspaceEditor';
 import {
   backendApi,
   type AssessmentItem,
   type BackendCourse,
   type SubmissionItem,
 } from '@/lib/backendApi';
+import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
 export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'assessments' | 'ai-grading' }) {
@@ -23,9 +29,10 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
   // Create Assessment form
   const [lessonId, setLessonId] = useState('');
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT'>('QUIZ');
+  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE'>('CODE_CHALLENGE');
   const [questionPrompt, setQuestionPrompt] = useState('');
   const [correctAnswer, setCorrectAnswer] = useState('');
+  const [workspaceConfig, setWorkspaceConfig] = useState<PracticalWorkspaceConfig>(DEFAULT_WORKSPACE_CONFIG);
   const [creating, setCreating] = useState(false);
 
   const loadCourses = useCallback(async () => {
@@ -115,6 +122,10 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
         title: title.trim(),
         type,
         passingScore: 70,
+        rubricJson:
+          type !== 'QUIZ'
+            ? { criteria: workspaceConfig.rubricCriteria, workspace: workspaceConfig }
+            : undefined,
         questions: [
           {
             prompt: questionPrompt.trim(),
@@ -123,11 +134,16 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
           },
         ],
       });
-      toast('Assessment created');
       setTitle('');
       setQuestionPrompt('');
       setCorrectAnswer('');
       await loadAssessments(selectedCourseId);
+      void modal.response({
+        tone: 'success',
+        badge: type,
+        title: 'Assessment Synced',
+        message: 'Assessment and practical workspace have been saved to the course lesson.',
+      });
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to create assessment', 'danger');
     } finally {
@@ -215,11 +231,12 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
               <select
                 id="assessment-type"
                 value={type}
-                onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT')}
+                onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')}
                 className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
               >
-                <option value="QUIZ">QUIZ (Instant Auto-Grade)</option>
+                <option value="CODE_CHALLENGE">CODE CHALLENGE (In-Course Editor)</option>
                 <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
+                <option value="QUIZ">QUIZ (Instant Auto-Grade)</option>
               </select>
             </div>
             <TextInput
@@ -241,6 +258,11 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
                 onChange={(e) => setCorrectAnswer(e.target.value)}
                 placeholder="Dual-write inconsistency"
               />
+            )}
+            {type !== 'QUIZ' && (
+              <div className="md:col-span-2">
+                <PracticalWorkspaceEditor value={workspaceConfig} onChange={setWorkspaceConfig} />
+              </div>
             )}
             <div className="flex flex-wrap gap-2 md:col-span-2">
               <Button type="submit" icon={Plus} loading={creating}>
@@ -303,6 +325,32 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
         />
       ) : (
         <Card className="divide-y divide-line overflow-hidden">
+          <div className="flex items-center justify-between bg-surface px-4 py-3">
+            <span className="text-title-md font-semibold text-fg">
+              Submission &amp; Grading Logs ({submissions.length})
+            </span>
+            <Button
+              size="small"
+              variant="secondary"
+              icon={Download}
+              onClick={() =>
+                exportCsv(
+                  `submissions-${selectedAssessmentId.slice(0, 8)}.csv`,
+                  [
+                    { header: 'Learner', value: (s) => s.enrollment.user.fullName },
+                    { header: 'Email', value: (s) => s.enrollment.user.email },
+                    { header: 'Status', value: (s) => s.status },
+                    { header: 'Score', value: (s) => (s.grade ? `${s.grade.score}/${s.grade.maxScore}` : 'Pending') },
+                    { header: 'Feedback', value: (s) => s.grade?.feedback ?? '' },
+                    { header: 'Submitted At', value: (s) => s.submittedAt },
+                  ],
+                  submissions,
+                )
+              }
+            >
+              Export Logs
+            </Button>
+          </div>
           {submissions.map((sub) => (
             <div key={sub.id} className="flex flex-col justify-between gap-2 p-4 sm:flex-row sm:items-center">
               <div className="space-y-1">
@@ -342,6 +390,7 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
                         },
                         { label: 'Feedback', value: sub.grade?.feedback || 'No feedback recorded yet.' },
                       ],
+                      rawPayload: JSON.stringify(sub.answersJson ?? {}, null, 2),
                     })
                   }
                 >

@@ -509,6 +509,12 @@ export const backendApi = {
         body: JSON.stringify({ reason }),
       });
     },
+    requestDeleteCourse(courseId: string, reason?: string) {
+      return apiRequest<ApprovalRequestItem>(`/admin/courses/${courseId}/request-delete`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
     requestSuspendUser(userId: string, reason?: string) {
       return apiRequest<ApprovalRequestItem>(`/admin/users/${userId}/request-suspend`, {
         method: 'POST',
@@ -584,10 +590,50 @@ export const backendApi = {
         body: JSON.stringify(dto),
       });
     },
+    update(
+      courseId: string,
+      dto: Partial<{
+        title: string;
+        slug: string;
+        description: string;
+        passingScore: number;
+        priceCents: number;
+        currency: string;
+        category: string;
+      }>,
+    ) {
+      return apiRequest<BackendCourse>(`/courses/${courseId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      });
+    },
+    reorderModules(courseId: string, moduleIds: string[]) {
+      return apiRequest<{ ok: boolean }>(`/courses/${courseId}/modules/reorder`, {
+        method: 'PATCH',
+        body: JSON.stringify({ moduleIds }),
+      });
+    },
+    reorderLessons(moduleId: string, lessonIds: string[]) {
+      return apiRequest<{ ok: boolean }>(`/courses/modules/${moduleId}/lessons/reorder`, {
+        method: 'PATCH',
+        body: JSON.stringify({ lessonIds }),
+      });
+    },
     addModule(courseId: string, dto: { title: string; sortOrder: number; unlockAfter?: number }) {
       return apiRequest(`/courses/${courseId}/modules`, {
         method: 'POST',
         body: JSON.stringify(dto),
+      });
+    },
+    updateModule(moduleId: string, dto: Partial<{ title: string; sortOrder: number; unlockAfter: number }>) {
+      return apiRequest(`/courses/modules/${moduleId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      });
+    },
+    deleteModule(moduleId: string) {
+      return apiRequest<{ deleted: boolean }>(`/courses/modules/${moduleId}`, {
+        method: 'DELETE',
       });
     },
     addLesson(
@@ -597,6 +643,20 @@ export const backendApi = {
       return apiRequest(`/courses/modules/${moduleId}/lessons`, {
         method: 'POST',
         body: JSON.stringify(dto),
+      });
+    },
+    updateLesson(
+      lessonId: string,
+      dto: Partial<{ title: string; sortOrder: number; durationSeconds: number; isPreview: boolean }>,
+    ) {
+      return apiRequest(`/courses/lessons/${lessonId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      });
+    },
+    deleteLesson(lessonId: string) {
+      return apiRequest<{ deleted: boolean }>(`/courses/lessons/${lessonId}`, {
+        method: 'DELETE',
       });
     },
     presignMedia(lessonId: string, filename: string, contentType: string) {

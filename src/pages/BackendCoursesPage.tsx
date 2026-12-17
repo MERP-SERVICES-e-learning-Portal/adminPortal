@@ -7,6 +7,8 @@ import {
 import { PaginationBar } from '@/components/PaginationBar';
 import { CourseHeroHeader } from '@/components/courses/CourseHeroHeader';
 import { CreateCourseModal } from '@/components/courses/CreateCourseModal';
+import { EditCourseModal } from '@/components/courses/EditCourseModal';
+import { LiveCoursePreviewModal } from '@/components/courses/LiveCoursePreviewModal';
 import { CurriculumTab } from '@/components/courses/CurriculumTab';
 import { CourseAssessmentsTab } from '@/components/courses/CourseAssessmentsTab';
 import { CourseTrackersTab } from '@/components/courses/CourseTrackersTab';
@@ -32,6 +34,11 @@ export default function BackendCoursesPage() {
   const [page, setPage] = useState(1);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BackendCourse | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [addModuleOpen, setAddModuleOpen] = useState(false);
   const [moduleTitle, setModuleTitle] = useState('');
   const [addingModule, setAddingModule] = useState(false);
@@ -177,6 +184,36 @@ export default function BackendCoursesPage() {
     }
   };
 
+  const handleRequestDeleteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await backendApi.admin.requestDeleteCourse(
+        deleteTarget.id,
+        deleteReason.trim() || 'Course deletion requested from Course Studio.',
+      );
+      const deletedTitle = deleteTarget.title;
+      setDeleteTarget(null);
+      setDeleteReason('');
+      void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      void modal.response({
+        tone: 'info',
+        badge: 'SUPER ADMIN APPROVAL',
+        title: 'Delete Request Submitted',
+        message: `Deletion of "${deletedTitle}" has been routed to the Super Admin Vetting Queue (Maker-Checker governance).`,
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Delete Request Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to submit course deletion request.',
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -285,8 +322,14 @@ export default function BackendCoursesPage() {
                 course={selected}
                 analytics={analytics}
                 onAddModule={() => setAddModuleOpen(true)}
+                onEditCourse={() => setEditModalOpen(true)}
+                onLivePreview={() => setPreviewOpen(true)}
                 onRequestPublish={() => void handleRequestPublish(selected)}
                 onRequestArchive={() => void handleRequestArchive(selected)}
+                onRequestDelete={() => {
+                  setDeleteReason('');
+                  setDeleteTarget(selected);
+                }}
               />
 
               <div className="flex flex-wrap gap-2 border-b border-line pb-2">
@@ -355,6 +398,56 @@ export default function BackendCoursesPage() {
           void loadCourseStudio(created.id);
         }}
       />
+
+      <EditCourseModal
+        course={selected}
+        open={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        onUpdated={(updated) => {
+          void queryClient.invalidateQueries({ queryKey: ['courses'] });
+          void loadCourseStudio(updated.id);
+        }}
+      />
+
+      {selected && (
+        <LiveCoursePreviewModal
+          course={selected}
+          assessments={assessments}
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Request Course Deletion"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="delete-course-form" variant="danger" loading={deleting}>
+              Submit to Super Admin
+            </Button>
+          </>
+        }
+      >
+        <form id="delete-course-form" onSubmit={(e) => void handleRequestDeleteSubmit(e)} className="space-y-3">
+          <p className="text-body-sm text-fg-secondary">
+            Deleting <strong className="text-fg">{deleteTarget?.title}</strong> requires Super Admin Maker-Checker
+            approval before learners lose access.
+          </p>
+          <TextInput
+            label="Governance Reason"
+            value={deleteReason}
+            onChange={(e) => setDeleteReason(e.target.value)}
+            placeholder="Replaced by updated curriculum version"
+            required
+          />
+        </form>
+      </Dialog>
 
       <Dialog
         open={addModuleOpen}
