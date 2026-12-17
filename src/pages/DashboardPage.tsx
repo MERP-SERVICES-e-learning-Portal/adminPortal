@@ -1,19 +1,22 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { BarChart3, RefreshCw } from 'lucide-react';
 import { AccountDashboard } from '@/components/dashboard/AccountDashboard';
 import { SuperAdminDashboard } from '@/components/dashboard/SuperAdminDashboard';
-import { Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
+import { Badge, Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
+import { getRolePolicy } from '@/lib/rbac';
 import { useAuth } from '@/store/AuthContext';
 
 export default function DashboardPage() {
   const { user, can } = useAuth();
   const queryClient = useQueryClient();
   const isSuperAdmin = can('dashboard:platform');
+  const policy = getRolePolicy(user?.role);
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => backendApi.admin.getDashboard(),
+    refetchInterval: 30_000,
   });
 
   const handleRefreshAll = () => {
@@ -22,27 +25,35 @@ export default function DashboardPage() {
   };
 
   const title = isSuperAdmin
-    ? 'Super Admin Command Center'
-    : `Welcome, ${user?.fullName || 'Administrator'}`;
+    ? 'Platform Command Center'
+    : `Welcome back, ${user?.fullName?.split(' ')[0] || 'Administrator'}`;
 
   const description = isSuperAdmin
     ? 'Monitor platform health, review pending approvals, and track recent activity.'
-    : `Overview for ${user?.organization?.name || 'your organization'}.`;
+    : `${user?.organization?.name || 'Your Workspace'} · Live overview of courses, learners, and progress.`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         title={title}
         description={description}
         actions={
-          <Button
-            variant="secondary"
-            icon={RefreshCw}
-            onClick={handleRefreshAll}
-            loading={isFetching}
-          >
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge tone={policy.badgeTone} dot>
+              {policy.label}
+            </Badge>
+            <Button to="/reports" variant="secondary" icon={BarChart3}>
+              Reports
+            </Button>
+            <Button
+              variant="secondary"
+              icon={RefreshCw}
+              onClick={handleRefreshAll}
+              loading={isFetching}
+            >
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -59,18 +70,9 @@ export default function DashboardPage() {
           }
         />
       ) : isSuperAdmin ? (
-        <SuperAdminDashboard
-          summary={data}
-          onRefreshAll={handleRefreshAll}
-          isRefreshing={isFetching}
-        />
+        <SuperAdminDashboard summary={data} />
       ) : user ? (
-        <AccountDashboard
-          user={user}
-          summary={data}
-          onRefreshAll={handleRefreshAll}
-          isRefreshing={isFetching}
-        />
+        <AccountDashboard summary={data} />
       ) : null}
     </div>
   );

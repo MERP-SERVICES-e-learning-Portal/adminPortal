@@ -3,21 +3,16 @@ import {
   Award,
   BellRing,
   BookOpen,
-  Building2,
-  ClipboardCheck,
   CreditCard,
   FileCheck2,
   MailCheck,
-  UserCog,
   Users,
 } from 'lucide-react';
 import {
-  Avatar,
   Badge,
   BarChart,
   Button,
   Card,
-  CardFooter,
   EmptyState,
   ListRow,
   ProgressRing,
@@ -25,7 +20,7 @@ import {
   Skeleton,
   StatCard,
 } from '@/components/ui';
-import { backendApi, type AdminDashboardSummary, type BackendUserProfile } from '@/lib/backendApi';
+import { backendApi, type AdminDashboardSummary } from '@/lib/backendApi';
 import { formatCompactNumber, formatDateTime, formatNGN } from '@/lib/format';
 import { useAuth } from '@/store/AuthContext';
 
@@ -35,32 +30,23 @@ const COURSE_STATUS_LABEL = {
   ARCHIVED: { label: 'Archived', tone: 'neutral' },
 } as const;
 
-export function AccountDashboard({
-  user,
-  summary,
-  onRefreshAll,
-  isRefreshing,
-}: {
-  user: BackendUserProfile;
-  summary: AdminDashboardSummary;
-  onRefreshAll: () => void;
-  isRefreshing: boolean;
-}) {
+export function AccountDashboard({ summary }: { summary: AdminDashboardSummary }) {
   const { can } = useAuth();
   const isOrgAdmin = can('dashboard:org');
   const canViewCommerce = can('commerce:read');
   const canReviewKyc = can('kyc:review');
-  const canViewCertificates = can('certificates:read');
 
   const coursesQuery = useQuery({
     queryKey: ['account-dash', 'courses'],
     queryFn: () => backendApi.admin.listOrgCourses({ page: 1, limit: 5 }),
+    refetchInterval: 30_000,
     retry: 1,
   });
 
   const engagementQuery = useQuery({
     queryKey: ['account-dash', 'engagement'],
     queryFn: () => backendApi.admin.getEngagementSummary(),
+    refetchInterval: 30_000,
     retry: 1,
   });
 
@@ -68,6 +54,7 @@ export function AccountDashboard({
     queryKey: ['account-dash', 'commerce'],
     queryFn: () => backendApi.commerce.listOrders({ page: 1, limit: 5 }),
     enabled: canViewCommerce,
+    refetchInterval: 30_000,
     retry: 1,
   });
 
@@ -75,6 +62,7 @@ export function AccountDashboard({
     queryKey: ['account-dash', 'kyc'],
     queryFn: () => backendApi.admin.listPendingVerifications(),
     enabled: canReviewKyc,
+    refetchInterval: 30_000,
     retry: 1,
   });
 
@@ -100,50 +88,10 @@ export function AccountDashboard({
     : [];
 
   return (
-    <div className="space-y-6">
-      {/* Organization & Account Workspace Banner */}
-      <Card className="flex flex-col gap-4 border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3.5">
-          <Avatar name={user.fullName} size={44} accent="brand" />
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-title-sm font-semibold">
-                {user.organization?.name || 'Your Workspace'}
-              </span>
-              <Badge tone="brand">{isOrgAdmin ? 'Organization Admin' : 'Instructor'}</Badge>
-              {user.verificationStatus === 'VERIFIED' && (
-                <Badge tone="success">Verified Account</Badge>
-              )}
-            </div>
-            <p className="mt-1 flex items-center gap-1.5 text-body-sm text-fg-secondary">
-              <Building2 size={14} className="shrink-0" />
-              <span>
-                Signed in as {user.fullName} ({user.email})
-              </span>
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button to="/courses" size="small" variant="primary" icon={BookOpen}>
-            Courses
-          </Button>
-          {canReviewKyc && (
-            <Button to="/verifications" size="small" variant="secondary" icon={FileCheck2}>
-              Identity Checks ({pendingKyc.length || summary.pendingKycCount})
-            </Button>
-          )}
-          <Button to="/profile" size="small" variant="ghost" icon={UserCog}>
-            Account &amp; Security
-          </Button>
-          <Button size="small" variant="ghost" onClick={onRefreshAll} loading={isRefreshing}>
-            Refresh
-          </Button>
-        </div>
-      </Card>
-
-      {/* Role-Specific Account KPIs */}
+    <div className="space-y-8">
+      {/* Row 1: Role-Specific Account KPIs */}
       {isOrgAdmin ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             icon={CreditCard}
             accent="green"
@@ -180,7 +128,7 @@ export function AccountDashboard({
           />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             icon={BookOpen}
             accent="violet"
@@ -221,12 +169,11 @@ export function AccountDashboard({
         </div>
       )}
 
-      {/* Main Split Workspace */}
+      {/* Row 2: Balanced Two-Column Workspace */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left 7 cols: Course Portfolio + Recent Orders */}
         <div className="space-y-6 lg:col-span-7">
           <Card padded={false} className="overflow-hidden">
-            <div className="border-b border-line px-5 py-4">
+            <div className="border-b border-line px-6 py-4">
               <SectionHeader
                 title="Your Courses"
                 subtitle="Curriculum, pricing, and publishing status"
@@ -239,12 +186,12 @@ export function AccountDashboard({
             </div>
             <div className="divide-y divide-line">
               {coursesQuery.isLoading ? (
-                <div className="space-y-3 p-5">
+                <div className="space-y-3 p-6">
                   <Skeleton className="h-12 w-full" />
                   <Skeleton className="h-12 w-full" />
                 </div>
               ) : courses.length === 0 ? (
-                <div className="p-6">
+                <div className="p-8">
                   <EmptyState
                     icon={BookOpen}
                     title="No courses yet"
@@ -284,7 +231,7 @@ export function AccountDashboard({
 
           {canViewCommerce && (
             <Card padded={false} className="overflow-hidden">
-              <div className="border-b border-line px-5 py-4">
+              <div className="border-b border-line px-6 py-4">
                 <SectionHeader
                   title="Recent Orders &amp; Discounts"
                   subtitle="Latest learner purchases in your organization"
@@ -297,12 +244,12 @@ export function AccountDashboard({
               </div>
               <div className="divide-y divide-line">
                 {commerceQuery.isLoading ? (
-                  <div className="space-y-3 p-5">
+                  <div className="space-y-3 p-6">
                     <Skeleton className="h-12 w-full" />
                     <Skeleton className="h-12 w-full" />
                   </div>
                 ) : !commerce || commerce.orders.length === 0 ? (
-                  <div className="p-6">
+                  <div className="p-8">
                     <EmptyState
                       icon={CreditCard}
                       title="No orders yet"
@@ -333,10 +280,9 @@ export function AccountDashboard({
           )}
         </div>
 
-        {/* Right 5 cols: Identity Checks + Engagement + Account Shortcuts */}
         <div className="space-y-6 lg:col-span-5">
           {canReviewKyc && (
-            <Card className="p-5">
+            <Card className="p-6">
               <SectionHeader
                 title="Identity Verification"
                 subtitle="How many learners have been verified"
@@ -346,8 +292,8 @@ export function AccountDashboard({
                   </Button>
                 }
               />
-              <div className="mt-4 flex items-center gap-5">
-                <ProgressRing value={verifiedPct} size={74} stroke={7}>
+              <div className="mt-5 flex items-center gap-5">
+                <ProgressRing value={verifiedPct} size={76} stroke={7}>
                   <span className="text-body-sm font-semibold tabular">{verifiedPct}%</span>
                 </ProgressRing>
                 <div className="flex-1 space-y-1.5 text-body-sm">
@@ -366,7 +312,7 @@ export function AccountDashboard({
                 </div>
               </div>
               {pendingKyc.length > 0 && (
-                <div className="mt-4 divide-y divide-line rounded-xl border border-line">
+                <div className="mt-5 divide-y divide-line rounded-xl border border-line">
                   {pendingKyc.slice(0, 3).map((item) => (
                     <ListRow
                       key={item.id}
@@ -382,7 +328,7 @@ export function AccountDashboard({
             </Card>
           )}
 
-          <Card className="p-5">
+          <Card className="p-6">
             <SectionHeader
               title="Learner Engagement"
               subtitle="Student progress and reminder emails"
@@ -394,10 +340,10 @@ export function AccountDashboard({
             />
             {engagement ? (
               <>
-                <div className="mt-4">
-                  <BarChart data={engagementChartData} height={150} label="Learner engagement" />
+                <div className="mt-5">
+                  <BarChart data={engagementChartData} height={160} label="Learner engagement" />
                 </div>
-                <div className="mt-4 flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-body-sm">
+                <div className="mt-5 flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-body-sm">
                   <span className="flex items-center gap-2 text-fg-secondary">
                     <MailCheck size={15} className="text-fg-brand" /> Reminders sent today
                   </span>
@@ -410,44 +356,10 @@ export function AccountDashboard({
                 </div>
               </>
             ) : (
-              <div className="mt-4">
-                <Skeleton className="h-40 w-full" />
+              <div className="mt-5">
+                <Skeleton className="h-44 w-full" />
               </div>
             )}
-          </Card>
-
-          <Card padded={false} className="overflow-hidden">
-            <div className="border-b border-line px-5 py-3.5">
-              <SectionHeader title="Quick Links" />
-            </div>
-            <div className="divide-y divide-line">
-              <ListRow
-                to="/profile"
-                chevron
-                leading={<UserCog size={17} className="text-fg-brand" />}
-                title="Account &amp; Security"
-                subtitle="Update your name, password, and access"
-              />
-              <ListRow
-                to="/assignments"
-                chevron
-                leading={<ClipboardCheck size={17} className="text-fg-brand" />}
-                title="Assignments &amp; Grading"
-                subtitle="Review learner submissions and feedback"
-              />
-              {canViewCertificates && (
-                <ListRow
-                  to="/certificates"
-                  chevron
-                  leading={<Award size={17} className="text-fg-brand" />}
-                  title="Certificates"
-                  subtitle="View and verify learner certificates"
-                />
-              )}
-            </div>
-            <CardFooter className="px-5 py-3 text-caption text-fg-tertiary">
-              {summary.completionRatePct}% overall course completion
-            </CardFooter>
           </Card>
         </div>
       </div>

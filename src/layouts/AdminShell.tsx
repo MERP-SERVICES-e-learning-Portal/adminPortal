@@ -150,6 +150,7 @@ export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 export default function AdminShell() {
   const { user, logout, can } = useAuth();
   const { collapsed } = useSidebar();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
   const signOutDialogRef = useRef<HTMLDialogElement>(null);
@@ -237,9 +238,11 @@ export default function AdminShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="w-full max-w-[1600px] px-4 py-6 outline-none focus-visible:shadow-none md:px-6 lg:px-8"
+          className="w-full max-w-[1600px] px-4 py-8 outline-none focus-visible:shadow-none md:px-8 lg:px-10"
         >
-          <Outlet />
+          <div key={pathname} className="animate-fade-up">
+            <Outlet />
+          </div>
         </main>
       </AppShell>
 
