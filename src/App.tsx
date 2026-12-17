@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
-import { RequireAdmin } from '@/pages/auth/RequireAdmin';
+import { RequireAdmin, RequirePermission } from '@/pages/auth/RequireAdmin';
 import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
@@ -54,16 +54,37 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: withSuspense(<DashboardPage />) },
           { path: 'courses', element: withSuspense(<CoursesPage />) },
-          { path: 'students', element: withSuspense(<StudentsPage />) },
-          { path: 'verifications', element: withSuspense(<VerificationsPage />) },
+          {
+            path: 'students',
+            element: <RequirePermission permission="students:read">{withSuspense(<StudentsPage />)}</RequirePermission>,
+          },
+          {
+            path: 'verifications',
+            element: <RequirePermission permission="kyc:review">{withSuspense(<VerificationsPage />)}</RequirePermission>,
+          },
           { path: 'assignments', element: withSuspense(<AssignmentsPage />) },
-          { path: 'certificates', element: withSuspense(<CertificatesPage />) },
-          { path: 'commerce', element: withSuspense(<CommercePage />) },
+          {
+            path: 'certificates',
+            element: <RequirePermission permission="certificates:read">{withSuspense(<CertificatesPage />)}</RequirePermission>,
+          },
+          {
+            path: 'commerce',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<CommercePage />)}</RequirePermission>,
+          },
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
-          { path: 'approvals', element: withSuspense(<ApprovalsPage />) },
+          {
+            path: 'approvals',
+            element: <RequirePermission permission="approvals:decide">{withSuspense(<ApprovalsPage />)}</RequirePermission>,
+          },
           { path: 'automation', element: withSuspense(<AutomationPage />) },
-          { path: 'platform', element: withSuspense(<PlatformOpsPage />) },
-          { path: 'audit', element: withSuspense(<AuditPage />) },
+          {
+            path: 'platform',
+            element: <RequirePermission permission="platform:ops">{withSuspense(<PlatformOpsPage />)}</RequirePermission>,
+          },
+          {
+            path: 'audit',
+            element: <RequirePermission permission="audit:read">{withSuspense(<AuditPage />)}</RequirePermission>,
+          },
           { path: 'profile', element: withSuspense(<ProfilePage />) },
           { path: '*', element: <NotFound /> },
         ],

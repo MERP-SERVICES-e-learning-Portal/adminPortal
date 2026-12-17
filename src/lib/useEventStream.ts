@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { API_BASE_URL, tokenStore } from '@/lib/http';
+import { API_BASE_URL, tokenStore, tryRefreshTokens } from '@/lib/http';
 
 export interface LiveSseEvent {
   type: string;
@@ -25,27 +25,49 @@ export function useEventStream(
   onEvent?: (evt: LiveSseEvent) => void,
 ): void {
   const queryClient = useQueryClient();
+  const onEventRef = useRef(onEvent);
+  onEventRef.current = onEvent;
 
   useEffect(() => {
     if (!enabled) return;
-    const token = tokenStore.getAccessToken();
-    if (!token) return;
-
     const controller = new AbortController();
+    let reconnectDelay = 2000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function connect() {
+      if (controller.signal.aborted) return;
+      let token = tokenStore.getAccessToken();
+      if (!token) {
+        const refreshed = await tryRefreshTokens();
+        if (!refreshed || controller.signal.aborted) return;
+        token = tokenStore.getAccessToken();
+        if (!token) return;
+      }
+
       try {
         const res = await fetch(`${API_BASE_URL}/events/stream`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
-        if (!res.ok || !res.body) return;
 
+        if (res.status === 401) {
+          const refreshed = await tryRefreshTokens();
+          if (refreshed && !controller.signal.aborted) {
+            timer = setTimeout(() => void connect(), 500);
+          }
+          return;
+        }
+
+        if (!res.ok || !res.body) {
+          throw new Error(`SSE HTTP ${res.status}`);
+        }
+
+        reconnectDelay = 2000;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
 
-        while (true) {
+        while (!controller.signal.aborted) {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
@@ -60,18 +82,26 @@ export function useEventStream(
               for (const key of keysToInvalidate) {
                 void queryClient.invalidateQueries({ queryKey: key });
               }
-              onEvent?.(parsed);
+              onEventRef.current?.(parsed);
             } catch {
               // ignore non-JSON heartbeat
             }
           }
         }
       } catch {
-        // stream closed or aborted
+        // fall through to reconnect
+      }
+
+      if (!controller.signal.aborted) {
+        timer = setTimeout(() => void connect(), reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30_000);
       }
     }
 
     void connect();
-    return () => controller.abort();
-  }, [enabled, onEvent, queryClient]);
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [enabled, queryClient]);
 }

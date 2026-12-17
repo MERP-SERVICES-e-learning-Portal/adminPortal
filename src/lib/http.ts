@@ -51,7 +51,7 @@ export const tokenStore = {
   },
 };
 
-async function tryRefreshTokens(): Promise<boolean> {
+export async function tryRefreshTokens(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
   const refreshToken = tokenStore.getRefreshToken();
   if (!refreshToken) return false;

@@ -261,6 +261,15 @@ export interface ApiKeyItem {
   rawKey?: string;
 }
 
+export interface UserSessionItem {
+  id: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  lastActiveAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface EmailDeliveryLogItem {
   id: string;
   toEmail: string;
@@ -328,6 +337,19 @@ export const backendApi = {
       } finally {
         tokenStore.clear();
       }
+    },
+    listSessions() {
+      return apiRequest<UserSessionItem[]>('/auth/sessions');
+    },
+    revokeSession(sessionId: string) {
+      return apiRequest<{ revoked: boolean }>(`/auth/sessions/${sessionId}`, {
+        method: 'DELETE',
+      });
+    },
+    revokeAllSessions() {
+      return apiRequest<{ revokedCount: number }>('/auth/sessions/revoke-all', {
+        method: 'POST',
+      });
     },
   },
 
@@ -440,6 +462,25 @@ export const backendApi = {
         `/super-admin/audit-logs${toQueryString(params)}`,
         { signal: params?.signal },
       );
+    },
+    listUsers(params?: PageParams) {
+      return apiRequest<
+        PaginatedResult<{
+          id: string;
+          email: string;
+          fullName: string;
+          role: BackendRole;
+          verificationStatus: string;
+          isActive: boolean;
+          createdAt: string;
+        }>
+      >(`/super-admin/users${toQueryString(params)}`, { signal: params?.signal });
+    },
+    updateUserRole(userId: string, role: BackendRole) {
+      return apiRequest<{ id: string; role: BackendRole }>(`/super-admin/users/${userId}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      });
     },
   },
 
@@ -617,6 +658,12 @@ export const backendApi = {
   },
 
   platformOps: {
+    heartbeat(courseId?: string) {
+      return apiRequest<{ ok: boolean }>('/platform/presence/heartbeat', {
+        method: 'POST',
+        body: JSON.stringify({ courseId }),
+      });
+    },
     getTelemetry() {
       return apiRequest<SystemTelemetry>('/platform/telemetry');
     },

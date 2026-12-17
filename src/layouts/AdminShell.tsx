@@ -10,6 +10,7 @@ import {
   Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
+import { backendApi } from '@/lib/backendApi';
 import { useEventStream } from '@/lib/useEventStream';
 import { useAuth } from '@/store/AuthContext';
 
@@ -148,6 +149,15 @@ export default function AdminShell() {
   useEventStream(Boolean(user), (evt) => {
     toast(`Live sync: ${evt.type}`, 'neutral');
   });
+
+  useEffect(() => {
+    if (!user) return;
+    void backendApi.platformOps.heartbeat().catch(() => undefined);
+    const id = setInterval(() => {
+      void backendApi.platformOps.heartbeat().catch(() => undefined);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [user]);
 
   const groups: [string, typeof nav][] = [
     ['Overview', nav.filter((n) => n.to === '/')],

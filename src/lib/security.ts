@@ -28,6 +28,16 @@ export function sanitizeEmail(value: string): string {
   return sanitizeText(value, 254).toLowerCase();
 }
 
+/** Rejects open-redirect targets (`//evil.com`, `https://...`, `javascript:...`, backslashes). */
+export function safeNextPath(raw: string | null | undefined, fallback = '/'): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 }
