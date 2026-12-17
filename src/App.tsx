@@ -16,6 +16,7 @@ const CommercePage = lazy(() => import('@/pages/CommercePage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
 const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
 const AutomationPage = lazy(() => import('@/pages/AutomationPage'));
+const PlatformOpsPage = lazy(() => import('@/pages/PlatformOpsPage'));
 const AuditPage = lazy(() => import('@/pages/AuditPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
           { path: 'approvals', element: withSuspense(<ApprovalsPage />) },
           { path: 'automation', element: withSuspense(<AutomationPage />) },
+          { path: 'platform', element: withSuspense(<PlatformOpsPage />) },
           { path: 'audit', element: withSuspense(<AuditPage />) },
           { path: 'profile', element: withSuspense(<ProfilePage />) },
           { path: '*', element: <NotFound /> },
