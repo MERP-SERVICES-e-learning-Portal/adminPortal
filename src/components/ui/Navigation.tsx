@@ -27,9 +27,9 @@ export function NavItem({ to, icon: Icon, label, end, badge }: { to: string; ico
   const { collapsed } = useSidebar();
   return (
     <NavLink to={to} end={end} data-ds="NavItem" title={collapsed ? label : undefined}
-      className={({ isActive }) => cn('group relative flex h-10 items-center gap-3 rounded-lg text-label-lg transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        collapsed ? 'justify-center px-0' : 'px-3',
-        isActive ? 'bg-surface text-fg font-semibold shadow-sm ring-1 ring-[var(--color-border-default)]' : 'text-fg-secondary hover:bg-surface/60 hover:text-fg')}>
+      className={({ isActive }) => cn('group relative flex h-9 items-center gap-2.5 rounded-lg text-label-lg transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        collapsed ? 'justify-center px-0' : 'px-2.5',
+        isActive ? 'bg-canvas text-fg shadow-sm ring-1 ring-[var(--color-border-default)]' : 'text-fg-secondary hover:bg-canvas/70 hover:text-fg')}>
       {({ isActive }) => (
         <>
           <Icon size={17} strokeWidth={2} className={cn('shrink-0 transition-transform duration-200 group-hover:scale-105', isActive && 'text-fg-brand')} aria-hidden />
@@ -46,8 +46,8 @@ export function NavItem({ to, icon: Icon, label, end, badge }: { to: string; ico
 export function NavSection({ label, children }: { label?: string; children: ReactNode }) {
   const { collapsed } = useSidebar();
   return (
-    <div className="flex flex-col gap-1">
-      {label && !collapsed && <p className="px-3 pb-1.5 pt-4 text-label-sm text-fg-tertiary">{label}</p>}
+    <div className="flex flex-col gap-0.5">
+      {label && !collapsed && <p className="px-2.5 pb-1.5 pt-4 text-label-sm text-fg-tertiary">{label}</p>}
       {label && collapsed && <div className="my-2 border-t border-line" aria-hidden />}
       {children}
     </div>

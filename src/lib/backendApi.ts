@@ -270,6 +270,80 @@ export interface UserSessionItem {
   createdAt: string;
 }
 
+export interface StorageDocumentItem {
+  id: string;
+  objectKey: string;
+  displayName?: string | null;
+  folderPath: string;
+  mimeType: string;
+  sizeBytes: number;
+  scanStatus: string;
+  createdAt: string;
+  owner?: { id: string; fullName: string; email: string };
+}
+
+export interface DocumentIngestionItem {
+  id: string;
+  storageObjectId: string;
+  fileName: string;
+  mimeType: string;
+  status: 'PENDING' | 'COMPLETED' | 'FAILED';
+  extractedEmails: string[];
+  extractedCount: number;
+  previewText?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface EmailCampaignItem {
+  id: string;
+  title: string;
+  subject: string;
+  bodyHtml: string;
+  bodyText: string;
+  audienceType: 'ALL_STUDENTS' | 'AT_RISK_LEARNERS' | 'COURSE_ENROLLED' | 'INGESTED_DOCUMENT';
+  status: 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED';
+  totalRecipients: number;
+  sentCount: number;
+  failedCount: number;
+  sentAt?: string | null;
+  createdAt: string;
+}
+
+export interface FormFieldDef {
+  id: string;
+  label: string;
+  type: 'text' | 'email' | 'phone' | 'textarea' | 'select' | 'date' | 'checkbox';
+  required?: boolean;
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface RegistrationFormItem {
+  id: string;
+  title: string;
+  slug: string;
+  type: 'EVENT' | 'ONBOARDING' | 'SURVEY';
+  description?: string | null;
+  fieldsJson: FormFieldDef[];
+  isPublished: boolean;
+  eventDate?: string | null;
+  capacity?: number | null;
+  createdAt: string;
+  _count?: { submissions: number };
+}
+
+export interface FormSubmissionItem {
+  id: string;
+  formId: string;
+  submitterName: string;
+  submitterEmail: string;
+  answersJson: Record<string, unknown>;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  submittedAt: string;
+}
+
 export interface EmailDeliveryLogItem {
   id: string;
   toEmail: string;
@@ -710,6 +784,138 @@ export const backendApi = {
     revokeApiKey(keyId: string) {
       return apiRequest<{ id: string; revokedAt: string }>(`/platform/api-keys/${keyId}`, {
         method: 'DELETE',
+      });
+    },
+  },
+
+  storageVault: {
+    list(params?: PageParams & { folder?: string }) {
+      const qs = toQueryString(params);
+      const sep = qs ? '&' : '?';
+      const folderParam = params?.folder ? `${sep}folder=${encodeURIComponent(params.folder)}` : '';
+      return apiRequest<PaginatedResult<StorageDocumentItem> & { totalBytesUsed: number }>(
+        `/admin/storage${qs}${folderParam}`,
+        { signal: params?.signal },
+      );
+    },
+    presign(dto: { filename: string; mimeType: string; sizeBytes: number; folderPath?: string }) {
+      return apiRequest<{
+        storageObjectId: string;
+        objectKey: string;
+        uploadUrl: string;
+        expiresInSeconds: number;
+      }>('/admin/storage/presign', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
+    },
+    confirm(id: string, sizeBytes?: number) {
+      return apiRequest<StorageDocumentItem>(`/admin/storage/${id}/confirm`, {
+        method: 'POST',
+        body: JSON.stringify({ sizeBytes }),
+      });
+    },
+    getDownloadUrl(id: string) {
+      return apiRequest<{ url: string; expiresInSeconds: number }>(`/admin/storage/${id}/download`);
+    },
+    remove(id: string) {
+      return apiRequest<{ deleted: boolean }>(`/admin/storage/${id}`, { method: 'DELETE' });
+    },
+  },
+
+  marketing: {
+    ingestDocument(storageObjectId: string) {
+      return apiRequest<DocumentIngestionItem>(`/admin/marketing/ingest/${storageObjectId}`, {
+        method: 'POST',
+      });
+    },
+    listIngestions(params?: PageParams) {
+      return apiRequest<PaginatedResult<DocumentIngestionItem>>(
+        `/admin/marketing/ingestions${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    listCampaigns(params?: PageParams) {
+      return apiRequest<PaginatedResult<EmailCampaignItem>>(
+        `/admin/marketing/campaigns${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    createCampaign(dto: {
+      title: string;
+      subject: string;
+      bodyHtml: string;
+      audienceType: EmailCampaignItem['audienceType'];
+      audienceConfigJson?: Record<string, unknown>;
+    }) {
+      return apiRequest<EmailCampaignItem>('/admin/marketing/campaigns', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
+    },
+    sendCampaign(id: string) {
+      return apiRequest<EmailCampaignItem>(`/admin/marketing/campaigns/${id}/send`, {
+        method: 'POST',
+      });
+    },
+  },
+
+  forms: {
+    list(params?: PageParams) {
+      return apiRequest<PaginatedResult<RegistrationFormItem>>(
+        `/admin/forms${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    create(dto: {
+      title: string;
+      type?: RegistrationFormItem['type'];
+      description?: string;
+      fields: FormFieldDef[];
+      isPublished?: boolean;
+      eventDate?: string;
+      capacity?: number;
+    }) {
+      return apiRequest<RegistrationFormItem>('/admin/forms', {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      });
+    },
+    togglePublish(formId: string, isPublished: boolean) {
+      return apiRequest<RegistrationFormItem>(`/admin/forms/${formId}/publish`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isPublished }),
+      });
+    },
+    remove(formId: string) {
+      return apiRequest<{ deleted: boolean }>(`/admin/forms/${formId}`, { method: 'DELETE' });
+    },
+    listSubmissions(formId: string, params?: PageParams) {
+      return apiRequest<PaginatedResult<FormSubmissionItem>>(
+        `/admin/forms/${formId}/submissions${toQueryString(params)}`,
+        { signal: params?.signal },
+      );
+    },
+    decideSubmission(submissionId: string, status: FormSubmissionItem['status']) {
+      return apiRequest<FormSubmissionItem>(`/admin/forms/submissions/${submissionId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    },
+    getPublic(slug: string) {
+      return apiRequest<RegistrationFormItem & { organization?: { name: string } }>(
+        `/forms/public/${encodeURIComponent(slug)}`,
+        { skipAuth: true },
+      );
+    },
+    submitPublic(
+      slug: string,
+      dto: { submitterName: string; submitterEmail: string; answers: Record<string, unknown> },
+    ) {
+      return apiRequest<FormSubmissionItem>(`/forms/public/${encodeURIComponent(slug)}/submit`, {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify(dto),
       });
     },
   },

@@ -7,14 +7,18 @@ import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
-const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
 const CertificatesPage = lazy(() => import('@/pages/CertificatesPage'));
 const CommercePage = lazy(() => import('@/pages/CommercePage'));
+const EmailMarketingPage = lazy(() => import('@/pages/EmailMarketingPage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
+const MailDeliveryPage = lazy(() => import('@/pages/MailDeliveryPage'));
+const FormsBuilderPage = lazy(() => import('@/pages/FormsBuilderPage'));
+const PublicFormPage = lazy(() => import('@/pages/PublicFormPage'));
+const StorageVaultPage = lazy(() => import('@/pages/StorageVaultPage'));
 const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
 const AutomationPage = lazy(() => import('@/pages/AutomationPage'));
 const PlatformOpsPage = lazy(() => import('@/pages/PlatformOpsPage'));
@@ -45,6 +49,7 @@ const router = createBrowserRouter([
       { path: '/login', element: <Login /> },
       { path: '/register', element: <Register /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
+      { path: '/f/:slug', element: withSuspense(<PublicFormPage />) },
       {
         path: '/',
         element: (
@@ -54,10 +59,6 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: withSuspense(<DashboardPage />) },
-          {
-            path: 'reports',
-            element: <RequirePermission permission="reports:read">{withSuspense(<ReportsPage />)}</RequirePermission>,
-          },
           { path: 'courses', element: withSuspense(<CoursesPage />) },
           {
             path: 'students',
@@ -77,6 +78,22 @@ const router = createBrowserRouter([
             element: <RequirePermission permission="commerce:read">{withSuspense(<CommercePage />)}</RequirePermission>,
           },
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
+          {
+            path: 'email-marketing',
+            element: <RequirePermission permission="marketing:manage">{withSuspense(<EmailMarketingPage />)}</RequirePermission>,
+          },
+          {
+            path: 'mail-delivery',
+            element: <RequirePermission permission="mail:ops">{withSuspense(<MailDeliveryPage />)}</RequirePermission>,
+          },
+          {
+            path: 'forms',
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage />)}</RequirePermission>,
+          },
+          {
+            path: 'storage',
+            element: <RequirePermission permission="storage:manage">{withSuspense(<StorageVaultPage />)}</RequirePermission>,
+          },
           {
             path: 'approvals',
             element: <RequirePermission permission="approvals:decide">{withSuspense(<ApprovalsPage />)}</RequirePermission>,

@@ -5,6 +5,9 @@ import {
   Database,
   HardDrive,
   Radio,
+  ScrollText,
+  Server,
+  ShieldAlert,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -22,7 +25,7 @@ import {
   Skeleton,
   StatCard,
 } from '@/components/ui';
-import { backendApi, type AdminDashboardSummary, type ApprovalRequestItem } from '@/lib/backendApi';
+import { backendApi, type AdminDashboardSummary } from '@/lib/backendApi';
 import { formatCompactNumber, formatDateTime } from '@/lib/format';
 
 function formatBytes(bytes: number): string {
@@ -36,54 +39,41 @@ function formatBytes(bytes: number): string {
 const ACTION_LABELS: Record<string, { label: string; tone: 'brand' | 'warning' | 'danger' | 'info' }> = {
   PUBLISH_COURSE: { label: 'Publish Course', tone: 'brand' },
   ARCHIVE_COURSE: { label: 'Archive Course', tone: 'warning' },
-  SUSPEND_USER: { label: 'Suspend Account', tone: 'danger' },
-  APPROVE_USER_KYC: { label: 'Verify Identity', tone: 'info' },
-  CREATE_AUTOMATION_RULE: { label: 'New Automation', tone: 'brand' },
+  SUSPEND_USER: { label: 'Suspend User', tone: 'danger' },
+  APPROVE_USER_KYC: { label: 'Approve KYC', tone: 'info' },
+  CREATE_AUTOMATION_RULE: { label: 'Automation Rule', tone: 'brand' },
 };
 
-function describeApprovalTarget(item: ApprovalRequestItem): string {
-  const payload = item.payloadJson ?? {};
-  const candidate = payload.title ?? payload.fullName ?? payload.email ?? payload.name;
-  if (typeof candidate === 'string' && candidate.trim().length > 0) {
-    return candidate.trim();
-  }
-  return item.reason?.trim() || 'Ready for your review';
-}
-
-function formatAuditAction(action: string): string {
-  return action
-    .toLowerCase()
-    .split('_')
-    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : ''))
-    .join(' ');
-}
-
-export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummary }) {
+export function SuperAdminDashboard({
+  summary,
+  onRefreshAll,
+  isRefreshing,
+}: {
+  summary: AdminDashboardSummary;
+  onRefreshAll: () => void;
+  isRefreshing: boolean;
+}) {
   const telemetryQuery = useQuery({
     queryKey: ['super-admin', 'telemetry'],
     queryFn: () => backendApi.platformOps.getTelemetry(),
-    refetchInterval: 30_000,
     retry: 1,
   });
 
   const presenceQuery = useQuery({
     queryKey: ['super-admin', 'presence'],
     queryFn: () => backendApi.platformOps.getPresence(),
-    refetchInterval: 30_000,
     retry: 1,
   });
 
   const approvalsQuery = useQuery({
     queryKey: ['super-admin', 'approvals-preview'],
     queryFn: () => backendApi.superAdmin.listPendingApprovals(),
-    refetchInterval: 30_000,
     retry: 1,
   });
 
   const auditQuery = useQuery({
     queryKey: ['super-admin', 'audit-preview'],
-    queryFn: () => backendApi.superAdmin.listAuditLogs({ page: 1, limit: 5 }),
-    refetchInterval: 30_000,
+    queryFn: () => backendApi.superAdmin.listAuditLogs({ page: 1, limit: 6 }),
     retry: 1,
   });
 
@@ -102,41 +92,78 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
       : 0;
 
   const courseChartData = [
-    { label: 'Published', value: summary.coursesByStatus.published },
-    { label: 'Draft', value: summary.coursesByStatus.draft },
-    { label: 'Archived', value: summary.coursesByStatus.archived },
+    { label: 'Published', value: summary.coursesByStatus.published, detail: 'Live courses' },
+    { label: 'Draft', value: summary.coursesByStatus.draft, detail: 'In authoring' },
+    { label: 'Archived', value: summary.coursesByStatus.archived, detail: 'Retired' },
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Row 1: Primary Platform KPIs */}
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-6">
+      {/* Platform Command Bar */}
+      <Card className="flex flex-col gap-4 border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-fg-brand">
+            <ShieldCheck size={22} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-title-sm font-semibold">Platform Governance &amp; Ops</span>
+              <Badge tone="brand">SUPER ADMIN</Badge>
+              <Badge tone={allSystemsHealthy ? 'success' : 'danger'} dot>
+                {telemetry ? (allSystemsHealthy ? 'All Systems Operational' : 'Degraded Telemetry') : 'Checking Health'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-body-sm text-fg-secondary">
+              {presence
+                ? `${presence.onlineCount} users online · ${presence.activeSessions} active sessions`
+                : 'Cross-tenant governance, Four-Eyes Maker-Checker approvals, and immutable audit stream.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button to="/approvals" size="small" variant="primary" icon={ShieldAlert}>
+            Approvals ({approvals.length || summary.pendingApprovalsCount})
+          </Button>
+          <Button to="/platform" size="small" variant="secondary" icon={Server}>
+            Platform Ops
+          </Button>
+          <Button to="/audit" size="small" variant="ghost" icon={ScrollText}>
+            Audit Log
+          </Button>
+          <Button size="small" variant="ghost" onClick={onRefreshAll} loading={isRefreshing}>
+            Sync
+          </Button>
+        </div>
+      </Card>
+
+      {/* Primary Platform KPIs */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={ShieldCheck}
           accent={summary.pendingApprovalsCount > 0 ? 'orange' : 'green'}
-          label="Pending Approvals"
+          label="Maker-Checker Queue"
           value={String(summary.pendingApprovalsCount)}
-          suffix="waiting"
+          suffix="pending"
           to="/approvals"
-          footer={`${summary.pendingKycCount} identity checks awaiting review`}
+          footer={`${summary.pendingKycCount} KYC reviews awaiting vetting`}
         />
         <StatCard
           icon={Radio}
           accent={allSystemsHealthy ? 'green' : 'red'}
-          label="Active Sessions"
+          label="Live Sessions"
           value={presence ? String(presence.activeSessions) : '—'}
           suffix={presence ? `(${presence.onlineCount} online)` : undefined}
           to="/platform"
           footer={
             telemetry
-              ? `${telemetry.postgres.activeConnections} of ${telemetry.postgres.maxConnections} database slots used`
-              : 'Checking system status…'
+              ? `PG ${telemetry.postgres.activeConnections}/${telemetry.postgres.maxConnections} conns`
+              : 'Telemetry loading…'
           }
         />
         <StatCard
           icon={Users}
           accent="blue"
-          label="Total Learners"
+          label="Platform Learners"
           value={formatCompactNumber(summary.totalStudents)}
           to="/students"
           footer={`${summary.verifiedStudents} verified (${verifiedPct}%)`}
@@ -144,46 +171,47 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
         <StatCard
           icon={BookOpen}
           accent="violet"
-          label="Course Enrollments"
+          label="Total Enrollments"
           value={formatCompactNumber(summary.totalEnrollments)}
           to="/courses"
-          footer={`${summary.coursesByStatus.published} live · ${summary.completionRatePct}% completed`}
+          footer={`${summary.coursesByStatus.published} published · ${summary.completionRatePct}% completion`}
         />
       </div>
 
-      {/* Row 2: Balanced Two-Column Workspace */}
+      {/* Main Split Grid */}
       <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left 7 cols: Approvals + Infrastructure */}
         <div className="space-y-6 lg:col-span-7">
           <Card padded={false} className="overflow-hidden">
-            <div className="border-b border-line px-6 py-4">
+            <div className="border-b border-line px-5 py-4">
               <SectionHeader
-                title="Requests Awaiting Your Approval"
-                subtitle="Actions submitted by team admins that need your sign-off"
+                title="Four-Eyes Approval Queue"
+                subtitle="High-risk mutations requiring Super Admin sign-off"
                 action={
                   <Button to="/approvals" size="small" variant="ghost">
-                    View all
+                    Manage all
                   </Button>
                 }
               />
             </div>
             <div className="divide-y divide-line">
               {approvalsQuery.isLoading ? (
-                <div className="space-y-3 p-6">
+                <div className="space-y-3 p-5">
                   <Skeleton className="h-12 w-full" />
                   <Skeleton className="h-12 w-full" />
                 </div>
               ) : approvals.length === 0 ? (
-                <div className="p-8">
+                <div className="p-6">
                   <EmptyState
                     icon={ShieldCheck}
-                    title="You're all caught up"
-                    description="No course publications, identity approvals, or account actions are waiting right now."
+                    title="Approval queue is clear"
+                    description="No course publications, KYC approvals, or user suspensions are awaiting review."
                   />
                 </div>
               ) : (
                 approvals.slice(0, 5).map((item) => {
                   const meta = ACTION_LABELS[item.actionType] ?? {
-                    label: formatAuditAction(item.actionType),
+                    label: item.actionType,
                     tone: 'neutral' as const,
                   };
                   return (
@@ -194,18 +222,18 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
                       title={
                         <span className="flex flex-wrap items-center gap-2">
                           <Badge tone={meta.tone}>{meta.label}</Badge>
-                          <span className="truncate font-medium text-fg">
-                            {describeApprovalTarget(item)}
+                          <span className="truncate font-mono text-caption text-fg-secondary">
+                            {item.targetResourceId}
                           </span>
                         </span>
                       }
                       subtitle={
                         item.maker
-                          ? `Requested by ${item.maker.fullName}`
-                          : 'Waiting for your decision'
+                          ? `Requested by ${item.maker.fullName} (${item.maker.role})`
+                          : item.reason || 'Awaiting checker decision'
                       }
                       trailing={formatDateTime(item.createdAt)}
-                      trailingSub="Pending"
+                      trailingSub={item.status}
                     />
                   );
                 })
@@ -213,31 +241,31 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
             </div>
           </Card>
 
-          <Card className="p-6">
+          <Card className="p-5">
             <SectionHeader
-              title="System Health &amp; Backups"
-              subtitle="Live status of your database, speed cache, and file storage"
+              title="Infrastructure Telemetry"
+              subtitle="Database, cache, and object storage readiness"
               action={
                 <Button to="/platform" size="small" variant="ghost">
-                  Details
+                  Open Ops
                 </Button>
               }
             />
             {telemetry ? (
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-line bg-surface p-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-line bg-surface p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-caption font-medium text-fg-secondary">
-                      <Database size={14} /> Database
+                      <Database size={14} /> PostgreSQL
                     </span>
                     <Badge tone={telemetry.postgres.healthy ? 'success' : 'danger'} dot>
-                      {telemetry.postgres.healthy ? 'Healthy' : 'Issue'}
+                      {telemetry.postgres.healthy ? 'Up' : 'Down'}
                     </Badge>
                   </div>
-                  <div className="mt-2.5 text-title-sm font-semibold tabular">
+                  <div className="mt-2 text-title-sm font-semibold tabular">
                     {formatBytes(telemetry.postgres.databaseSizeBytes)}
                   </div>
-                  <div className="mt-2.5">
+                  <div className="mt-2">
                     <ProgressBar
                       size="sm"
                       tone="brand"
@@ -246,45 +274,45 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
                           ? (telemetry.postgres.activeConnections / telemetry.postgres.maxConnections) * 100
                           : 0
                       }
-                      label={`${telemetry.postgres.activeConnections} of ${telemetry.postgres.maxConnections} active`}
+                      label={`${telemetry.postgres.activeConnections}/${telemetry.postgres.maxConnections} connections`}
                     />
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-line bg-surface p-4">
+                <div className="rounded-xl border border-line bg-surface p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-caption font-medium text-fg-secondary">
-                      <Activity size={14} /> Speed Cache
+                      <Activity size={14} /> Redis Cache
                     </span>
                     <Badge tone={telemetry.redis.healthy ? 'success' : 'danger'} dot>
-                      {telemetry.redis.healthy ? 'Healthy' : 'Issue'}
+                      {telemetry.redis.healthy ? 'Up' : 'Down'}
                     </Badge>
                   </div>
-                  <div className="mt-2.5 text-title-sm font-semibold tabular">
+                  <div className="mt-2 text-title-sm font-semibold tabular">
                     {telemetry.redis.usedMemoryHuman || '—'}
                   </div>
-                  <p className="mt-1 text-caption text-fg-tertiary">Memory in use</p>
+                  <p className="mt-1 text-caption text-fg-tertiary">In-memory queue &amp; sessions</p>
                 </div>
 
-                <div className="rounded-xl border border-line bg-surface p-4">
+                <div className="rounded-xl border border-line bg-surface p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-caption font-medium text-fg-secondary">
-                      <HardDrive size={14} /> File Storage
+                      <HardDrive size={14} /> S3 &amp; Backups
                     </span>
                     <Badge tone={telemetry.s3.healthy ? 'success' : 'danger'} dot>
-                      {telemetry.s3.healthy ? 'Healthy' : 'Issue'}
+                      {telemetry.s3.healthy ? 'Up' : 'Down'}
                     </Badge>
                   </div>
-                  <div className="mt-2.5 text-body-sm font-semibold">
+                  <div className="mt-2 text-body-sm font-semibold">
                     {telemetry.lastBackupAt ? formatDateTime(telemetry.lastBackupAt) : 'No backup yet'}
                   </div>
                   <p className="mt-1 text-caption text-fg-tertiary">
-                    {telemetry.lastBackupAt ? 'Last backup completed' : 'Run a backup in System Health'}
+                    {telemetry.postgres.pgvectorHnswReady ? 'pgvector HNSW ready' : 'pgvector indexing'}
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <Skeleton className="h-24 w-full" />
                 <Skeleton className="h-24 w-full" />
                 <Skeleton className="h-24 w-full" />
@@ -293,19 +321,20 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
           </Card>
         </div>
 
+        {/* Right 5 cols: Course Distribution + Audit Trail */}
         <div className="space-y-6 lg:col-span-5">
-          <Card className="p-6">
+          <Card className="p-5">
             <SectionHeader
-              title="Courses &amp; Learner Progress"
-              subtitle="Course availability and overall completion rate"
+              title="Catalog &amp; Completion"
+              subtitle="Platform-wide course status and learner progress"
             />
-            <div className="mt-5 flex items-center gap-5">
-              <ProgressRing value={summary.completionRatePct} size={76} stroke={7}>
+            <div className="mt-4 flex items-center gap-5">
+              <ProgressRing value={summary.completionRatePct} size={74} stroke={7}>
                 <span className="text-body-sm font-semibold tabular">{summary.completionRatePct}%</span>
               </ProgressRing>
               <div className="flex-1 space-y-2 text-body-sm">
                 <div className="flex justify-between">
-                  <span className="text-fg-secondary">Completed courses</span>
+                  <span className="text-fg-secondary">Completed enrollments</span>
                   <span className="font-semibold tabular">{summary.completedEnrollments}</span>
                 </div>
                 <div className="flex justify-between">
@@ -313,55 +342,55 @@ export function SuperAdminDashboard({ summary }: { summary: AdminDashboardSummar
                   <span className="font-semibold tabular">{summary.totalEnrollments}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-fg-secondary">Verified learners</span>
+                  <span className="text-fg-secondary">KYC verified rate</span>
                   <span className="font-semibold tabular">{verifiedPct}%</span>
                 </div>
               </div>
             </div>
-            <div className="mt-6">
-              <BarChart data={courseChartData} height={155} label="Courses by status" />
+            <div className="mt-5">
+              <BarChart data={courseChartData} height={150} label="Courses by status" />
             </div>
           </Card>
 
           <Card padded={false} className="overflow-hidden">
-            <div className="border-b border-line px-6 py-4">
+            <div className="border-b border-line px-5 py-4">
               <SectionHeader
-                title="Recent Activity"
-                subtitle="Latest actions taken across the platform"
+                title="Immutable Audit Stream"
+                subtitle="Latest privileged actions"
                 action={
                   <Button to="/audit" size="small" variant="ghost">
-                    See all
+                    Full log
                   </Button>
                 }
               />
             </div>
             <div className="divide-y divide-line">
               {auditQuery.isLoading ? (
-                <div className="space-y-3 p-6">
+                <div className="space-y-3 p-5">
                   <Skeleton className="h-10 w-full" />
                   <Skeleton className="h-10 w-full" />
                 </div>
               ) : auditLogs.length === 0 ? (
-                <div className="p-6 text-body-sm text-fg-tertiary">No recent activity recorded yet.</div>
+                <div className="p-5 text-body-sm text-fg-tertiary">No audit events recorded yet.</div>
               ) : (
                 auditLogs.map((log) => (
                   <ListRow
                     key={log.id}
                     to="/audit"
-                    title={<span className="font-medium text-fg">{formatAuditAction(log.action)}</span>}
+                    title={<span className="font-mono text-caption font-semibold">{log.action}</span>}
                     subtitle={
                       log.actor
-                        ? `${log.actor.fullName} · ${formatAuditAction(log.resourceType)}`
-                        : formatAuditAction(log.resourceType)
+                        ? `${log.actor.fullName} · ${log.resourceType}`
+                        : `${log.resourceType} (${log.resourceId})`
                     }
                     trailing={formatDateTime(log.createdAt)}
                   />
                 ))
               )}
             </div>
-            <CardFooter className="flex items-center justify-between px-6 py-3 text-caption text-fg-tertiary">
-              <span>Full activity history</span>
-              <span className="tabular">{auditQuery.data?.total ?? 0} recorded actions</span>
+            <CardFooter className="flex items-center justify-between px-5 py-3 text-caption text-fg-tertiary">
+              <span>Tamper-evident Super Admin trail</span>
+              <span className="tabular">{auditQuery.data?.total ?? 0} total events</span>
             </CardFooter>
           </Card>
         </div>

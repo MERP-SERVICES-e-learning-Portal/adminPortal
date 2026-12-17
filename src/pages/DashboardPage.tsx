@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { BookOpen, ClipboardList, FolderKanban, Megaphone, RefreshCw } from 'lucide-react';
 import { AccountDashboard } from '@/components/dashboard/AccountDashboard';
 import { SuperAdminDashboard } from '@/components/dashboard/SuperAdminDashboard';
-import { Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
 import { useAuth } from '@/store/AuthContext';
 
@@ -14,43 +14,80 @@ export default function DashboardPage() {
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => backendApi.admin.getDashboard(),
-    refetchInterval: 30_000,
+  });
+
+  const { data: engagementSummary } = useQuery({
+    queryKey: ['engagement', 'summary'],
+    queryFn: () => backendApi.admin.getEngagementSummary(),
   });
 
   const handleRefreshAll = () => {
     void refetch();
     void queryClient.invalidateQueries({ queryKey: [isSuperAdmin ? 'super-admin' : 'account-dash'] });
+    void queryClient.invalidateQueries({ queryKey: ['engagement', 'summary'] });
   };
 
-  const title = isSuperAdmin
-    ? 'Platform Command Center'
-    : `Welcome back, ${user?.fullName?.split(' ')[0] || 'Administrator'}`;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const title = `${greeting}, ${user?.fullName || 'Administrator'}`;
 
   const description = isSuperAdmin
-    ? 'Monitor platform health, review pending approvals, and track recent activity.'
-    : `${user?.organization?.name || 'Your Workspace'} · Live overview of courses, learners, and progress.`;
+    ? 'Platform-wide command center: governance approvals, infrastructure telemetry, engagement health, and audit trail.'
+    : `Your workspace for ${user?.organization?.name || 'your organization'} — courses, email campaigns, forms, and learner engagement.`;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title={title}
         description={description}
         actions={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button to="/reports" variant="secondary" icon={BarChart3}>
-              Reports
-            </Button>
-            <Button
-              variant="secondary"
-              icon={RefreshCw}
-              onClick={handleRefreshAll}
-              loading={isFetching}
-            >
-              Refresh
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            icon={RefreshCw}
+            onClick={handleRefreshAll}
+            loading={isFetching}
+          >
+            Refresh
+          </Button>
         }
       />
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-body-sm font-semibold text-fg">Quick Actions:</span>
+            {can('courses:write') && (
+              <Button to="/courses" variant="secondary" icon={BookOpen}>
+                Courses
+              </Button>
+            )}
+            {can('marketing:manage') && (
+              <Button to="/email-marketing" variant="secondary" icon={Megaphone}>
+                Email Campaign
+              </Button>
+            )}
+            {can('forms:manage') && (
+              <Button to="/forms" variant="secondary" icon={ClipboardList}>
+                Event Form
+              </Button>
+            )}
+            {can('storage:manage') && (
+              <Button to="/storage" variant="secondary" icon={FolderKanban}>
+                Document Vault
+              </Button>
+            )}
+          </div>
+          {engagementSummary && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="warning">At-Risk: {engagementSummary.atRiskCount + engagementSummary.criticalCount}</Badge>
+              <Badge tone="success">Mail Sent 24h: {engagementSummary.emailsSent24h}</Badge>
+              {engagementSummary.emailsFailed24h > 0 && (
+                <Badge tone="danger">Mail Failed: {engagementSummary.emailsFailed24h}</Badge>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
 
       {isLoading ? (
         <PageSkeleton />
@@ -65,9 +102,18 @@ export default function DashboardPage() {
           }
         />
       ) : isSuperAdmin ? (
-        <SuperAdminDashboard summary={data} />
+        <SuperAdminDashboard
+          summary={data}
+          onRefreshAll={handleRefreshAll}
+          isRefreshing={isFetching}
+        />
       ) : user ? (
-        <AccountDashboard summary={data} />
+        <AccountDashboard
+          user={user}
+          summary={data}
+          onRefreshAll={handleRefreshAll}
+          isRefreshing={isFetching}
+        />
       ) : null}
     </div>
   );

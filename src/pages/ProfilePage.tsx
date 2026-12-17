@@ -4,7 +4,7 @@ import { Building2, KeyRound, Laptop, LogOut, Save, ShieldCheck, User as UserIco
 import { Avatar, Badge, Button, Card, PageHeader, SectionHeader, TextInput, useToast } from '@/components/ui';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
-import { getPermissionLabel, getRolePolicy, listPermissions } from '@/lib/rbac';
+import { getRolePolicy, listPermissions } from '@/lib/rbac';
 import { useAuth } from '@/store/AuthContext';
 
 export default function ProfilePage() {
@@ -106,7 +106,7 @@ export default function ProfilePage() {
           </div>
         </div>
         <div className="text-caption text-fg-tertiary">
-          {user?.email}
+          Account ID: <span className="font-mono text-fg-secondary">{user?.id}</span>
         </div>
       </Card>
 
@@ -160,15 +160,15 @@ export default function ProfilePage() {
           title={
             <span className="flex items-center gap-2">
               <ShieldCheck size={17} className="text-fg-brand" />
-              What You Can Do ({permissions.length})
+              Active RBAC Capabilities ({permissions.length})
             </span>
           }
-          subtitle={`Access granted to your ${policy.label} account`}
+          subtitle={`Permissions granted to ${policy.label} (${policy.scopeLabel})`}
         />
         <div className="mt-4 flex flex-wrap gap-2">
           {permissions.map((perm) => (
-            <Badge key={perm} tone="neutral">
-              {getPermissionLabel(perm)}
+            <Badge key={perm} tone="neutral" className="font-mono">
+              {perm}
             </Badge>
           ))}
         </div>
