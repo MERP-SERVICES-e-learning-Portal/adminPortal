@@ -239,7 +239,11 @@ export const backendApi = {
     },
     async logout() {
       try {
-        await apiRequest('/auth/logout', { method: 'POST' });
+        const refreshToken = tokenStore.getRefreshToken();
+        await apiRequest('/auth/logout', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken }),
+        });
       } finally {
         tokenStore.clear();
       }
