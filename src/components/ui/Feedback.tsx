@@ -47,26 +47,28 @@ export const useToast = () => useContext(ToastCtx);
 /* ------------------------------------------------------------------ */
 /** Figma: Dialog — centered modal ≥640px, bottom sheet below. Props: Title, Show back */
 export function Dialog({ open, onClose, title, onBack, children, footer, size = 'md' }: {
-  open: boolean; onClose: () => void; title: string; onBack?: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg';
+  open: boolean; onClose: () => void; title: string; onBack?: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl';
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useFocusTrap(panel, open);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     setTimeout(() => panel.current?.querySelector<HTMLElement>('input,textarea,select,button:not([data-close])')?.focus(), 30);
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; prev?.focus?.(); };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-6" role="presentation">
       <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} data-ds="Dialog"
         className={cn('relative flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-raised shadow-overlay animate-pop-in sm:rounded-xl',
-          size === 'sm' ? 'sm:max-w-[420px]' : size === 'lg' ? 'sm:max-w-[720px]' : 'sm:max-w-[520px]')}>
+          size === 'sm' ? 'sm:max-w-[420px]' : size === 'lg' ? 'sm:max-w-[720px]' : size === 'xl' ? 'sm:max-w-[980px]' : 'sm:max-w-[520px]')}>
         <div className="flex items-center gap-3 px-6 pb-2 pt-5">
           {onBack ? <IconButton icon={ArrowLeft} label="Back" size="small" onClick={onBack} /> : <span className="w-8" />}
           <h2 className="flex-1 text-center text-h3">{title}</h2>
@@ -141,16 +143,18 @@ export function Drawer({
   footer?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useFocusTrap(panel, open);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     setTimeout(() => panel.current?.querySelector<HTMLElement>('input,textarea,select,button:not([data-close])')?.focus(), 30);
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; prev?.focus?.(); };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[90] flex justify-end" role="presentation">

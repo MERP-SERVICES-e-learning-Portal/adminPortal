@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3, Check, Copy, Download, ExternalLink, Eye, FileUp, MessageSquareQuote, Plus,
-  Star, Trash2, Users, X,
+  ArrowDown, ArrowLeft, ArrowUp, BarChart3, Check, Copy, Download, ExternalLink, Eye, FileUp,
+  GripVertical, MessageSquareQuote, Plus, Star, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  Badge, Button, Card, Dialog, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
+  Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
   useToast,
 } from '@/components/ui';
 import {
@@ -102,17 +102,23 @@ export default function SurveysPage() {
   const toast = useToast();
   const modal = useModal();
   const queryClient = useQueryClient();
+  const newQuestionInputRef = useRef<HTMLInputElement>(null);
 
-  const [builderOpen, setBuilderOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'builder'>('list');
   const [title, setTitle] = useState(SURVEY_TEMPLATES[0].title);
   const [description, setDescription] = useState(SURVEY_TEMPLATES[0].description);
   const [fields, setFields] = useState<FormFieldDef[]>(SURVEY_TEMPLATES[0].fields);
   const [selectedTemplateId, setSelectedTemplateId] = useState('course-csat');
 
   const [newLabel, setNewLabel] = useState('');
+  const [newLabelError, setNewLabelError] = useState('');
   const [newType, setNewType] = useState<FriendlyQuestionType>('rating');
   const [newChoices, setNewChoices] = useState('Excellent, Good, Fair');
   const [parsingDoc, setParsingDoc] = useState(false);
+  const [docDropActive, setDocDropActive] = useState(false);
+
+  const [draggedFieldId, setDraggedFieldId] = useState<string | null>(null);
+  const [dragOverFieldId, setDragOverFieldId] = useState<string | null>(null);
 
   const [selectedSurveyId, setSelectedSurveyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | FormSubmissionItem['status']>('ALL');
@@ -179,7 +185,7 @@ export default function SurveysPage() {
         isPublished: true,
       }),
     onSuccess: (created) => {
-      setBuilderOpen(false);
+      setViewMode('list');
       setSelectedSurveyId(created.id);
       void queryClient.invalidateQueries({ queryKey: ['forms'] });
       const publicUrl = `${window.location.origin}/f/${created.slug}`;
@@ -210,6 +216,7 @@ export default function SurveysPage() {
     setTitle(tpl.title);
     setDescription(tpl.description);
     setFields(tpl.fields);
+    setNewLabelError('');
   };
 
   const handleImportDocument = async (file: File | undefined) => {
@@ -221,7 +228,7 @@ export default function SurveysPage() {
       setTitle(parsed.title);
       setDescription(parsed.description);
       setFields(parsed.fields);
-      setBuilderOpen(true);
+      setViewMode('builder');
       toast(`Loaded ${parsed.fields.length} questions from "${file.name}"`);
     } catch (err) {
       void modal.response({
@@ -235,9 +242,14 @@ export default function SurveysPage() {
   };
 
   const addQuestion = () => {
-    if (!newLabel.trim()) return;
-    const id = newLabel
-      .trim()
+    const trimmed = newLabel.trim();
+    if (!trimmed) {
+      setNewLabelError('Please type a question first.');
+      newQuestionInputRef.current?.focus();
+      return;
+    }
+    setNewLabelError('');
+    const id = trimmed
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
       .slice(0, 32);
@@ -254,6 +266,7 @@ export default function SurveysPage() {
         .split(',')
         .map((c) => c.trim())
         .filter(Boolean);
+      if (options.length === 0) options = ['Option 1', 'Option 2'];
     } else if (newType === 'long_text') {
       type = 'textarea';
     } else if (newType === 'yes_no') {
@@ -263,14 +276,46 @@ export default function SurveysPage() {
     setFields((prev) => [
       ...prev,
       {
-        id: `${id || 'q'}_${prev.length + 1}`,
-        label: newLabel.trim(),
+        id: `${id || 'q'}_${Date.now()}`,
+        label: trimmed,
         type,
         options,
         required: newType !== 'long_text',
       },
     ]);
     setNewLabel('');
+    toast('Question added', 'neutral');
+    newQuestionInputRef.current?.focus();
+  };
+
+  const moveField = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= fields.length) return;
+    setFields((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const handleDropField = (targetId: string) => {
+    if (!draggedFieldId || draggedFieldId === targetId) {
+      setDraggedFieldId(null);
+      setDragOverFieldId(null);
+      return;
+    }
+    setFields((prev) => {
+      const fromIdx = prev.findIndex((f) => f.id === draggedFieldId);
+      const toIdx = prev.findIndex((f) => f.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+    setDraggedFieldId(null);
+    setDragOverFieldId(null);
   };
 
   const handleTogglePublish = async (survey: RegistrationFormItem) => {
@@ -331,6 +376,344 @@ export default function SurveysPage() {
     }
   };
 
+  if (viewMode === 'builder') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Survey Builder"
+          description="Pick a template or drop a document, arrange your questions with drag and drop, and preview live."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => setViewMode('list')}>
+                Back to Surveys
+              </Button>
+              <Button
+                type="submit"
+                form="survey-builder-form"
+                icon={Plus}
+                loading={createMutation.isPending}
+              >
+                Publish &amp; Get Link
+              </Button>
+            </div>
+          }
+        />
+
+        <form
+          id="survey-builder-form"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (title.trim()) createMutation.mutate();
+          }}
+          className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]"
+        >
+          <div className="min-w-0 space-y-6">
+            <Card className="space-y-5 p-5 sm:p-6">
+              <div className="space-y-2">
+                <h2 className="text-title-lg text-fg">1. Choose a Starting Template</h2>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {SURVEY_TEMPLATES.map((tpl) => {
+                    const active = selectedTemplateId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyTemplate(tpl)}
+                        className={`rounded-xl border p-3.5 text-left transition ${
+                          active
+                            ? 'border-brand bg-brand-subtle/60 shadow-sm'
+                            : 'border-line bg-surface hover:border-line-strong'
+                        }`}
+                      >
+                        <div className="text-body-sm font-semibold text-fg">{tpl.label}</div>
+                        <div className="mt-0.5 text-caption text-fg-secondary">{tpl.tagline}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextInput
+                  label="Survey Title"
+                  placeholder="e.g. Course Feedback Survey"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+                <TextInput
+                  label="Welcome Subtitle"
+                  placeholder="Takes less than 2 minutes"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+            </Card>
+
+            <Card className="space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-title-lg text-fg">2. Questions ({fields.length})</h2>
+                  <p className="text-caption text-fg-secondary">
+                    Drag cards to reorder, edit text inline, or add new questions below.
+                  </p>
+                </div>
+                <Badge tone="neutral">Name &amp; Email included</Badge>
+              </div>
+
+              <div className="space-y-3">
+                {fields.map((f, idx) => {
+                  const isDragOver = dragOverFieldId === f.id && draggedFieldId !== f.id;
+                  return (
+                    <div
+                      key={f.id}
+                      draggable
+                      onDragStart={() => setDraggedFieldId(f.id)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverFieldId(f.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverFieldId === f.id) setDragOverFieldId(null);
+                      }}
+                      onDrop={() => handleDropField(f.id)}
+                      onDragEnd={() => {
+                        setDraggedFieldId(null);
+                        setDragOverFieldId(null);
+                      }}
+                      className={`rounded-xl border bg-surface p-4 transition ${
+                        isDragOver
+                          ? 'border-brand ring-2 ring-[var(--color-border-focus)]'
+                          : 'border-line'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <GripVertical
+                          size={17}
+                          className="mt-1.5 shrink-0 cursor-grab text-icon-secondary"
+                          aria-hidden
+                        />
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <input
+                            type="text"
+                            value={f.label}
+                            onChange={(e) =>
+                              setFields((prev) =>
+                                prev.map((item) =>
+                                  item.id === f.id ? { ...item, label: e.target.value } : item,
+                                ),
+                              )
+                            }
+                            aria-label={`Question ${idx + 1}`}
+                            className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-body-md font-semibold text-fg outline-none transition hover:border-line focus:border-line-focus focus:bg-canvas"
+                          />
+                          <div className="flex flex-wrap items-center gap-3 px-2 text-caption text-fg-secondary">
+                            <Badge tone="neutral">{friendlyTypeLabel(f)}</Badge>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(f.required)}
+                                onChange={(e) =>
+                                  setFields((prev) =>
+                                    prev.map((item) =>
+                                      item.id === f.id ? { ...item, required: e.target.checked } : item,
+                                    ),
+                                  )
+                                }
+                              />
+                              Required
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            size="small"
+                            variant="ghost"
+                            icon={ArrowUp}
+                            disabled={idx === 0}
+                            aria-label="Move up"
+                            onClick={() => moveField(idx, -1)}
+                          />
+                          <Button
+                            type="button"
+                            size="small"
+                            variant="ghost"
+                            icon={ArrowDown}
+                            disabled={idx === fields.length - 1}
+                            aria-label="Move down"
+                            onClick={() => moveField(idx, 1)}
+                          />
+                          <Button
+                            type="button"
+                            size="small"
+                            variant="ghost"
+                            icon={Trash2}
+                            aria-label="Remove question"
+                            onClick={() => setFields((prev) => prev.filter((item) => item.id !== f.id))}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-dashed border-line-strong bg-surface/60 p-4">
+                <div className="text-body-sm font-semibold text-fg">Add Another Question</div>
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start">
+                  <div className="min-w-0 flex-1">
+                    <TextInput
+                      ref={newQuestionInputRef}
+                      label=""
+                      placeholder="Type your question here..."
+                      value={newLabel}
+                      error={newLabelError}
+                      onChange={(e) => {
+                        setNewLabel(e.target.value);
+                        if (newLabelError) setNewLabelError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addQuestion();
+                        }
+                      }}
+                    />
+                  </div>
+                  <Select
+                    wrapperClassName="w-full sm:w-48"
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value as FriendlyQuestionType)}
+                    options={[
+                      { value: 'rating', label: '1–5 Star Rating' },
+                      { value: 'choice', label: 'Multiple Choice' },
+                      { value: 'long_text', label: 'Written Answer' },
+                      { value: 'short_text', label: 'Short Answer' },
+                      { value: 'yes_no', label: 'Yes / No' },
+                    ]}
+                  />
+                  <Button type="button" variant="secondary" icon={Plus} onClick={addQuestion}>
+                    Add Question
+                  </Button>
+                </div>
+                {newType === 'choice' && (
+                  <TextInput
+                    label="Answer Choices (comma-separated)"
+                    placeholder="Excellent, Good, Fair"
+                    value={newChoices}
+                    onChange={(e) => setNewChoices(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addQuestion();
+                      }
+                    }}
+                  />
+                )}
+              </div>
+            </Card>
+          </div>
+
+          <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDocDropActive(true);
+              }}
+              onDragLeave={() => setDocDropActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDocDropActive(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) void handleImportDocument(f);
+              }}
+              className={`block cursor-pointer rounded-xl border border-dashed p-4 text-center transition ${
+                docDropActive
+                  ? 'border-brand bg-brand-subtle/60'
+                  : 'border-line-strong bg-surface/60 hover:bg-surface'
+              }`}
+            >
+              <FileUp size={20} className="mx-auto mb-1.5 text-fg-brand" aria-hidden />
+              <p className="text-body-sm font-semibold text-fg">
+                {parsingDoc ? 'Reading Document…' : 'Drop or click to import a document'}
+              </p>
+              <p className="text-caption text-fg-secondary">Supports .txt, .md, .csv, .json</p>
+              <input
+                type="file"
+                accept=".txt,.md,.csv,.json"
+                className="hidden"
+                disabled={parsingDoc}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  void handleImportDocument(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            <Card className="space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-line pb-3">
+                <Badge tone="brand">Live Preview</Badge>
+                <span className="text-caption text-fg-tertiary">Respondent View</span>
+              </div>
+              <div className="space-y-3.5">
+                <div>
+                  <h3 className="text-title-lg font-semibold text-fg">{title || 'Untitled Survey'}</h3>
+                  {description && <p className="mt-1 text-body-sm text-fg-secondary">{description}</p>}
+                </div>
+                <div className="space-y-3">
+                  {fields.map((f, idx) => (
+                    <div key={f.id} className="space-y-1.5">
+                      <div className="text-body-sm font-medium text-fg">
+                        {idx + 1}. {f.label}
+                        {f.required ? ' *' : ''}
+                      </div>
+                      {friendlyTypeLabel(f) === '1–5 Rating' ? (
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <div
+                              key={n}
+                              className="flex items-center justify-center gap-1 rounded-lg border border-line bg-surface py-1.5 text-caption text-fg-secondary"
+                            >
+                              <Star size={11} aria-hidden />
+                              {n}
+                            </div>
+                          ))}
+                        </div>
+                      ) : friendlyTypeLabel(f) === 'Multiple Choice' && f.options ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {f.options.map((opt) => (
+                            <span
+                              key={opt}
+                              className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-caption text-fg-secondary"
+                            >
+                              {opt}
+                            </span>
+                          ))}
+                        </div>
+                      ) : friendlyTypeLabel(f) === 'Yes / No' ? (
+                        <div className="inline-flex items-center gap-2 text-caption text-fg-secondary">
+                          <span className="h-4 w-4 rounded border border-line bg-surface" />
+                          Yes, I confirm
+                        </div>
+                      ) : (
+                        <div className="h-9 rounded-lg border border-line bg-surface px-3 py-2 text-caption text-fg-tertiary">
+                          Respondent answer…
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          </aside>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -340,7 +723,7 @@ export default function SurveysPage() {
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-3.5 text-label-md text-fg shadow-sm transition hover:bg-surface">
               <FileUp size={15} aria-hidden />
-              <span>{parsingDoc ? 'Reading File…' : 'Import from Document'}</span>
+              <span>{parsingDoc ? 'Reading File…' : 'Import Document'}</span>
               <input
                 type="file"
                 accept=".txt,.md,.csv,.json"
@@ -357,7 +740,7 @@ export default function SurveysPage() {
               icon={Plus}
               onClick={() => {
                 applyTemplate(SURVEY_TEMPLATES[0]);
-                setBuilderOpen(true);
+                setViewMode('builder');
               }}
             >
               New Survey
@@ -406,7 +789,7 @@ export default function SurveysPage() {
                 icon={Plus}
                 onClick={() => {
                   applyTemplate(SURVEY_TEMPLATES[0]);
-                  setBuilderOpen(true);
+                  setViewMode('builder');
                 }}
               >
                 Create Your First Survey
@@ -652,175 +1035,6 @@ export default function SurveysPage() {
           </Card>
         </div>
       )}
-
-      <Dialog
-        open={builderOpen}
-        onClose={() => setBuilderOpen(false)}
-        title="Create New Survey"
-        size="lg"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setBuilderOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="survey-builder-form"
-              icon={Plus}
-              loading={createMutation.isPending}
-            >
-              Publish &amp; Get Link
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="survey-builder-form"
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            if (title.trim()) createMutation.mutate();
-          }}
-          className="space-y-5"
-        >
-          <div className="space-y-2">
-            <span className="text-caption font-semibold text-fg-secondary">
-              1. Pick a starting template (or customize below)
-            </span>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {SURVEY_TEMPLATES.map((tpl) => {
-                const active = selectedTemplateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyTemplate(tpl)}
-                    className={`rounded-lg border p-3 text-left transition ${
-                      active
-                        ? 'border-brand bg-brand-subtle/60'
-                        : 'border-line bg-surface hover:border-line-strong'
-                    }`}
-                  >
-                    <div className="text-body-sm font-semibold text-fg">{tpl.label}</div>
-                    <div className="text-caption text-fg-secondary">{tpl.tagline}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              label="Survey Title"
-              placeholder="e.g. Course Feedback Survey"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-            <TextInput
-              label="Short Welcome Note"
-              placeholder="Takes less than 2 minutes"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-caption font-semibold text-fg-secondary">
-                2. Your Questions ({fields.length})
-              </span>
-              <span className="text-caption text-fg-tertiary">Name &amp; Email are asked automatically</span>
-            </div>
-
-            <div className="space-y-2.5">
-              {fields.map((f, idx) => (
-                <div key={f.id} className="space-y-2 rounded-xl border border-line bg-surface p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-body-sm font-semibold text-fg">
-                        {idx + 1}. {f.label}
-                      </div>
-                      <span className="text-caption text-fg-secondary">{friendlyTypeLabel(f)}</span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="small"
-                      variant="ghost"
-                      icon={Trash2}
-                      aria-label="Remove question"
-                      onClick={() => setFields((prev) => prev.filter((item) => item.id !== f.id))}
-                    />
-                  </div>
-
-                  {friendlyTypeLabel(f) === '1–5 Rating' && (
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <div
-                          key={n}
-                          className="flex items-center justify-center gap-1 rounded-md border border-line bg-canvas py-1.5 text-caption font-medium text-fg-secondary"
-                        >
-                          <Star size={11} aria-hidden />
-                          {n}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {friendlyTypeLabel(f) === 'Multiple Choice' && f.options && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {f.options.map((opt) => (
-                        <span
-                          key={opt}
-                          className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-caption text-fg-secondary"
-                        >
-                          {opt}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2.5 rounded-xl border border-dashed border-line-strong bg-surface/60 p-3.5">
-              <div className="text-caption font-semibold text-fg">Add another question</div>
-              <div className="flex flex-wrap gap-2">
-                <div className="min-w-[200px] flex-1">
-                  <TextInput
-                    label=""
-                    placeholder="Type your question here..."
-                    value={newLabel}
-                    onChange={(e) => setNewLabel(e.target.value)}
-                  />
-                </div>
-                <Select
-                  wrapperClassName="w-44"
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as FriendlyQuestionType)}
-                  options={[
-                    { value: 'rating', label: '1–5 Star Rating' },
-                    { value: 'choice', label: 'Multiple Choice' },
-                    { value: 'long_text', label: 'Written Answer' },
-                    { value: 'short_text', label: 'Short Answer' },
-                    { value: 'yes_no', label: 'Yes / No' },
-                  ]}
-                />
-                <Button type="button" variant="secondary" icon={Plus} onClick={addQuestion}>
-                  Add
-                </Button>
-              </div>
-              {newType === 'choice' && (
-                <TextInput
-                  label="Answer Choices (comma-separated)"
-                  placeholder="Excellent, Good, Fair"
-                  value={newChoices}
-                  onChange={(e) => setNewChoices(e.target.value)}
-                />
-              )}
-            </div>
-          </div>
-        </form>
-      </Dialog>
     </div>
   );
 }
