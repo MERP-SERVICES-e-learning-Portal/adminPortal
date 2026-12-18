@@ -58,7 +58,7 @@ export default function MailDeliveryPage() {
         tone: 'success',
         badge: 'QUEUED',
         title: 'Email Requeued',
-        message: 'The failed email has been requeued for SMTP delivery.',
+        message: 'The failed email has been queued for redelivery.',
       });
     },
     onError: (err) =>
@@ -75,15 +75,15 @@ export default function MailDeliveryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Mail Delivery & SMTP Health"
-        description="Inspect transactional, verification, marketing, and engagement email deliveries with real-time SMTP transport diagnostics."
+        title="Mail Delivery & Health"
+        description="Monitor transactional, verification, marketing, and engagement email deliveries with real-time mail service status."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {mailHealth && (
               <Badge tone={mailHealth.ok ? 'success' : 'danger'}>
                 {mailHealth.ok
-                  ? `SMTP Ready (${mailHealth.host}:${mailHealth.port})`
-                  : `SMTP Offline (${mailHealth.host}:${mailHealth.port})`}
+                  ? `Mail Service Ready (${mailHealth.host}:${mailHealth.port})`
+                  : `Mail Service Offline (${mailHealth.host}:${mailHealth.port})`}
               </Badge>
             )}
             <Button
@@ -115,7 +115,7 @@ export default function MailDeliveryPage() {
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-caption text-fg-secondary">SMTP Host</div>
+          <div className="text-caption text-fg-secondary">Mail Server</div>
           <div className="mt-1 truncate text-title-sm font-semibold">
             {mailHealth ? `${mailHealth.host}:${mailHealth.port}` : '—'}
           </div>
@@ -200,7 +200,7 @@ export default function MailDeliveryPage() {
                         { label: 'Category', value: log.category },
                         { label: 'Created', value: new Date(log.createdAt).toLocaleString() },
                         { label: 'Sent At', value: log.sentAt ? new Date(log.sentAt).toLocaleString() : 'Not sent' },
-                        ...(log.errorMessage ? [{ label: 'SMTP Error', value: log.errorMessage }] : []),
+                        ...(log.errorMessage ? [{ label: 'Delivery Issue', value: log.errorMessage }] : []),
                       ],
                       rawPayload: log.errorMessage || undefined,
                     })

@@ -69,11 +69,11 @@ export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'd
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isDlq ? 'Dead-Letter Queue' : 'Automation Rules'}
+        title={isDlq ? 'Failed Background Jobs' : 'Automation Rules'}
         description={
           isDlq
-            ? 'Inspect permanently failed BullMQ background jobs and review failure payloads.'
-            : 'Configure event-driven course automation rules and webhook triggers.'
+            ? 'Inspect background jobs that failed to complete and review their details.'
+            : 'Configure event-driven course automation rules and notification triggers.'
         }
       />
 
@@ -82,10 +82,10 @@ export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'd
         <h2 className="text-title-sm font-semibold">Course Automation Rules</h2>
         <form onSubmit={(e) => void handleCreate(e)} className="grid gap-3 md:grid-cols-4">
           <TextInput
-            label="Course UUID"
+            label="Course ID"
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
-            placeholder="Paste course UUID"
+            placeholder="Paste course ID"
           />
           <TextInput
             label="Trigger Event"
@@ -116,7 +116,7 @@ export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'd
         </form>
 
         {rules.length === 0 ? (
-          <EmptyState icon={Bot} title="No rules loaded" description="Enter a Course UUID to inspect or add rules." />
+          <EmptyState icon={Bot} title="No rules loaded" description="Enter a Course ID to inspect or add rules." />
         ) : (
           <div className="space-y-2">
             {rules.map((r) => (
@@ -139,11 +139,11 @@ export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'd
           <div className="flex items-center justify-between">
             <h2 className="text-title-sm font-semibold">Failed Background Jobs</h2>
             <Button size="small" variant="secondary" onClick={() => void loadDlq()}>
-              Refresh DLQ
+              Refresh Jobs
             </Button>
           </div>
           {dlqJobs.length === 0 ? (
-            <EmptyState icon={AlertTriangle} title="DLQ is empty" description="No permanently failed background jobs." />
+            <EmptyState icon={AlertTriangle} title="No failed jobs" description="All background tasks completed normally." />
           ) : (
             <div className="divide-y divide-line">
               {dlqJobs.map((job) => (
@@ -159,7 +159,7 @@ export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'd
                     onClick={() =>
                       void modal.inspect({
                         title: job.name,
-                        subtitle: `DLQ Job ID: ${job.id}`,
+                        subtitle: `Job ID: ${job.id}`,
                         badge: { label: 'FAILED', tone: 'danger' },
                         details: [{ label: 'Job ID', value: job.id, mono: true }],
                         rawPayload: JSON.stringify(job.data, null, 2),

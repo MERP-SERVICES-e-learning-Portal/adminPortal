@@ -170,7 +170,7 @@ export function AccountDashboard({
             value={String(summary.pendingKycCount)}
             suffix="awaiting"
             to="/verifications"
-            footer="Private S3 identity inspection"
+            footer="Private identity inspection"
           />
           <StatCard
             icon={BookOpen}
@@ -251,7 +251,7 @@ export function AccountDashboard({
                   <EmptyState
                     icon={BookOpen}
                     title="No courses yet"
-                    description="Create your first course and upload S3 learning media."
+                    description="Create your first course and upload learning videos."
                     action={
                       <Button to="/courses" size="small">
                         Create course

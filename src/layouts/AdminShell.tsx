@@ -35,7 +35,7 @@ export const ADMIN_NAV = [
   { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/approvals', icon: ShieldCheck, label: 'Approvals', roles: ['SUPER_ADMIN'] },
   { to: '/automation', icon: Bot, label: 'Automation' },
-  { to: '/dlq', icon: AlertTriangle, label: 'Dead-Letter Queue', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/dlq', icon: AlertTriangle, label: 'Failed Jobs', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
   { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
 ];

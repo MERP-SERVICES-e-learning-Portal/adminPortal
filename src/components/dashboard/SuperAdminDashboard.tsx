@@ -297,7 +297,7 @@ export function SuperAdminDashboard({
                 <div className="rounded-xl border border-line bg-surface p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-caption font-medium text-fg-secondary">
-                      <HardDrive size={14} /> S3 &amp; Backups
+                      <HardDrive size={14} /> Storage &amp; Backups
                     </span>
                     <Badge tone={telemetry.s3.healthy ? 'success' : 'danger'} dot>
                       {telemetry.s3.healthy ? 'Up' : 'Down'}

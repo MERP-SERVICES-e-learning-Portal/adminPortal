@@ -220,7 +220,7 @@ export default function DashboardPage() {
       ) : isError || !data ? (
         <EmptyState
           title="Unable to load dashboard metrics"
-          description="Check your connection or backend API availability and try again."
+          description="Check your internet connection and try again."
           action={
             <Button onClick={handleRefreshAll} loading={isFetching}>
               Retry

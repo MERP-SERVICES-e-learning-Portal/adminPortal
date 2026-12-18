@@ -55,7 +55,7 @@ export function EditCourseModal({
         message: 'Course metadata and syllabus details have been saved.',
         details: [
           { label: 'Title', value: updated.title },
-          { label: 'Slug', value: `/${updated.slug}`, mono: true },
+          { label: 'Course Address', value: `/${updated.slug}` },
           { label: 'Passing Score', value: `${updated.passingScore}%` },
         ],
       });
@@ -96,7 +96,7 @@ export function EditCourseModal({
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput
-            label="URL Slug"
+            label="Course Web Address"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             required

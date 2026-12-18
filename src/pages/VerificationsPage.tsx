@@ -42,7 +42,7 @@ export default function VerificationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Identity & KYC Verification"
-        description="Review learner identity documents from private S3 storage and submit vetted approvals to Super Admin."
+        description="Review learner identity documents from secure storage and submit approvals to Super Admin."
         actions={
           <Button variant="secondary" onClick={() => void refetch()} loading={isFetching}>
             Refresh queue
@@ -97,7 +97,7 @@ export default function VerificationsPage() {
                   KYC Document Inspection — {selected.user.fullName}
                 </h1>
                 <p className="text-caption text-fg-secondary">
-                  {selected.documentType} · #{selected.documentNumber} (120s presigned S3 URL)
+                  {selected.documentType} · #{selected.documentNumber} (temporary secure link)
                 </p>
               </div>
               <Button variant="ghost" size="small" onClick={() => dialogRef.current?.close()}>
@@ -113,7 +113,7 @@ export default function VerificationsPage() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-label-md font-medium text-fg-link hover:underline"
                 >
-                  <ShieldAlert size={16} /> Open presigned S3 document in secure tab
+                  <ShieldAlert size={16} /> Open identity document in secure tab
                 </a>
               ) : (
                 <span className="text-caption text-fg-danger">Blocked unsafe document URL</span>

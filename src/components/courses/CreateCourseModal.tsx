@@ -68,7 +68,7 @@ export function CreateCourseModal({
         message: 'Your course is ready in the Course Studio. Add modules, lessons, and video media next.',
         details: [
           { label: 'Title', value: created.title },
-          { label: 'Slug', value: `/${created.slug}`, mono: true },
+          { label: 'Course Address', value: `/${created.slug}` },
           { label: 'Category', value: created.category },
           { label: 'Price', value: created.priceCents > 0 ? `$${(created.priceCents / 100).toFixed(2)}` : 'Free' },
         ],
@@ -111,7 +111,7 @@ export function CreateCourseModal({
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput
-            label="URL Slug"
+            label="Course Web Address"
             value={slug}
             onChange={(e) => {
               setSlugEdited(true);

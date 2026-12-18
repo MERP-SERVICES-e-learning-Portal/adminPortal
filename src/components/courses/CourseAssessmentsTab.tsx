@@ -243,7 +243,7 @@ export function CourseAssessmentsTab({
                   label="Assessment Title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Lab 1: Idempotent API Handler"
+                  placeholder="Lab 1: Reliable Payment Handler"
                 />
                 <TextInput
                   label="Pass %"

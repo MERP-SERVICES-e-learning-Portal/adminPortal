@@ -218,7 +218,7 @@ export default function BackendCoursesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Course Studio"
-        description="Structure modules and lessons, upload S3 video media, attach AI assessments, and monitor learner completion."
+        description="Structure modules and lessons, upload course videos, attach assessments, and monitor learner completion."
         actions={
           <Button icon={Plus} onClick={() => setCreateModalOpen(true)}>
             New Course

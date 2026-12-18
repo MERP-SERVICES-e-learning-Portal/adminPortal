@@ -40,7 +40,7 @@ export default function CertificatesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Certificates & Cryptographic Verification"
-        description="Issued SHA-256 verifiable completion certificates stored in S3."
+        description="Issued verifiable completion certificates stored securely in the cloud."
         actions={
           <Button variant="secondary" onClick={() => void refetch()} loading={loading}>
             Refresh

@@ -59,7 +59,7 @@ export default function StorageVaultPage() {
       });
       await uploadToPresignedUrl(presigned.uploadUrl, file, (pct) => setUploadPct(pct));
       await backendApi.storageVault.confirm(presigned.storageObjectId, file.size);
-      toast(`Uploaded ${file.name} to S3 Document Vault`);
+      toast(`Uploaded ${file.name} to Document Storage`);
       void refetch();
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Upload failed', 'danger');
@@ -73,8 +73,8 @@ export default function StorageVaultPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="S3 Document & File Storage Vault"
-        description="Upload, organize, download, and parse PDF, Excel, Word, and media documents stored in private S3 buckets."
+        title="Document & File Storage"
+        description="Upload, organize, download, and extract contacts from PDF, Excel, Word, and media files."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">Used: {formatBytes(data?.totalBytesUsed ?? 0)}</Badge>
@@ -115,7 +115,7 @@ export default function StorageVaultPage() {
         <EmptyState
           icon={FolderKanban}
           title="No documents in this folder"
-          description="Upload PDFs, spreadsheets, Word docs, or assets directly to S3."
+          description="Upload PDFs, spreadsheets, Word docs, or media files directly to your workspace."
         />
       ) : (
         <Card className="divide-y divide-line overflow-hidden">

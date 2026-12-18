@@ -314,20 +314,19 @@ export function CurriculumTab({
       }));
       void modal.response({
         tone: 'success',
-        badge: 'HLS Queued',
-        title: 'Video Uploaded to S3',
-        message: `Raw media for "${lessonTitle}" was uploaded directly to S3 and queued for adaptive HLS transcoding.`,
+        badge: 'Processing Video',
+        title: 'Video Uploaded',
+        message: `Your video for "${lessonTitle}" has been uploaded and is being prepared for streaming.`,
         details: [
           { label: 'Lesson', value: lessonTitle },
           { label: 'File', value: `${file.name} (${formatFileSize(file.size)})` },
-          { label: 'S3 Key', value: presigned.s3RawKey, mono: true },
         ],
       });
     } catch (err) {
       void modal.response({
         tone: 'danger',
-        title: 'S3 Video Upload Failed',
-        message: err instanceof ApiError ? err.message : 'Unable to upload video to S3.',
+        title: 'Video Upload Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to upload video. Please try again.',
       });
     } finally {
       setUploadingLessonId(null);
@@ -549,7 +548,7 @@ export function CurriculumTab({
                             <div className="space-y-1 pt-1">
                               <div className="flex justify-between text-caption text-fg-secondary">
                                 <span className="truncate">
-                                  Uploading {uploadingFileName || 'video'} directly to S3…
+                                  Uploading {uploadingFileName || 'video'}…
                                 </span>
                                 <span className="tabular font-semibold">{uploadPct}%</span>
                               </div>
@@ -704,13 +703,13 @@ export function CurriculumTab({
               <Film size={36} className="mb-3 opacity-80" aria-hidden />
               <p className="text-title-md font-semibold">
                 {uploadedLessons[previewLesson.id]
-                  ? 'HLS Video Transcoding Queued'
-                  : 'Ready for S3 Video Upload'}
+                  ? 'Video Is Being Prepared'
+                  : 'Ready for Video Upload'}
               </p>
               <p className="mt-1 max-w-md text-caption opacity-80">
                 {uploadedLessons[previewLesson.id]
-                  ? `Uploaded "${uploadedLessons[previewLesson.id].filename}". Once the media worker completes HLS segmentation, adaptive playback renders here.`
-                  : 'Upload or drag-and-drop an MP4/MOV/WebM video onto this lesson row to stream adaptive HLS video to learners.'}
+                  ? `Uploaded "${uploadedLessons[previewLesson.id].filename}". Once video processing finishes, playback will appear here.`
+                  : 'Upload or drag-and-drop an MP4, MOV, or WebM video onto this lesson row to stream it to learners.'}
               </p>
             </div>
           </div>

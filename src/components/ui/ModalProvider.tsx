@@ -269,7 +269,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
             {active.options.rawPayload && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-caption font-medium text-fg-secondary">Raw Payload</span>
+                  <span className="text-caption font-medium text-fg-secondary">Additional Details</span>
                   <Button
                     variant="ghost"
                     size="small"

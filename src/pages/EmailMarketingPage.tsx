@@ -128,7 +128,7 @@ export default function EmailMarketingPage() {
             <h2 className="text-title-sm font-semibold">Smart Document Contact Extractor</h2>
           </div>
           <p className="text-body-sm text-fg-secondary">
-            Upload <code>.pdf</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.docx</code>, <code>.csv</code>, or <code>.txt</code> files directly to S3. The backend parses and deduplicates recipient emails automatically.
+            Upload <code>.pdf</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.docx</code>, <code>.csv</code>, or <code>.txt</code> files directly. The system extracts and deduplicates recipient emails automatically.
           </p>
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-surface p-6 text-center transition hover:border-accent-blue">
             <Upload size={22} className="text-accent-blue" />
