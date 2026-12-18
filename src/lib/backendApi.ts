@@ -66,6 +66,7 @@ export interface BackendCourse {
   priceCents: number;
   currency: string;
   category: string;
+  thumbnailUrl?: string | null;
   version?: number;
   createdAt: string;
   modules?: Array<{
@@ -600,6 +601,7 @@ export const backendApi = {
         priceCents: number;
         currency: string;
         category: string;
+        thumbnailUrl: string;
       }>,
     ) {
       return apiRequest<BackendCourse>(`/courses/${courseId}`, {

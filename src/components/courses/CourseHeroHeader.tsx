@@ -1,6 +1,10 @@
-import { Archive, BookOpen, Clock, Eye, Layers, Pencil, Plus, Send, Trash2, Users } from 'lucide-react';
-import { Badge, Button, Card } from '@/components/ui';
+import { useState } from 'react';
+import {
+  Archive, BookOpen, Camera, Clock, Eye, Image as ImageIcon, Layers, Pencil, Plus, Send, Trash2, Users,
+} from 'lucide-react';
+import { Badge, Button, Card, ProgressBar, useModal } from '@/components/ui';
 import type { BackendCourse, CourseAnalyticsSummary } from '@/lib/backendApi';
+import { getCachedCourseCover, uploadCourseCoverImage } from '@/lib/courseMedia';
 
 function formatTotalDuration(seconds: number): string {
   if (!seconds || seconds <= 0) return '0m';
@@ -19,6 +23,7 @@ export function CourseHeroHeader({
   onRequestPublish,
   onRequestArchive,
   onRequestDelete,
+  onCoverUpdated,
 }: {
   course: BackendCourse;
   analytics: CourseAnalyticsSummary | null;
@@ -28,7 +33,14 @@ export function CourseHeroHeader({
   onRequestPublish: () => void;
   onRequestArchive: () => void;
   onRequestDelete: () => void;
+  onCoverUpdated?: (url: string) => void;
 }) {
+  const modal = useModal();
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [localCoverUrl, setLocalCoverUrl] = useState<string | null>(null);
+
+  const coverUrl = localCoverUrl || course.thumbnailUrl || getCachedCourseCover(course.id);
+
   const modules = course.modules ?? [];
   const totalLessons = modules.reduce((sum, m) => sum + m.lessons.length, 0);
   const totalSeconds = modules.reduce(
@@ -43,10 +55,67 @@ export function CourseHeroHeader({
   const statusTone =
     course.status === 'PUBLISHED' ? 'success' : course.status === 'ARCHIVED' ? 'neutral' : 'highlight';
 
+  const handleCoverSelect = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadPct(0);
+    try {
+      const url = await uploadCourseCoverImage(course.id, file, setUploadPct);
+      setLocalCoverUrl(url);
+      onCoverUpdated?.(url);
+      void modal.response({
+        tone: 'success',
+        badge: 'Cover Updated',
+        title: 'Course Image Uploaded',
+        message: `Your cover image for "${course.title}" is now live in the Course Studio.`,
+        details: [{ label: 'File', value: file.name }],
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Image Upload Failed',
+        message: err instanceof Error ? err.message : 'Unable to upload course cover image.',
+      });
+    } finally {
+      setUploadPct(null);
+    }
+  };
+
   return (
     <Card className="overflow-hidden border-line bg-canvas shadow-sm">
       <div className="bg-gradient-to-r from-[var(--color-bg-brand-subtle)] via-canvas to-surface p-6">
-        <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-start">
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
+          <div className="group relative aspect-video w-full shrink-0 overflow-hidden rounded-xl border border-line bg-surface xl:w-60">
+            {coverUrl ? (
+              <img
+                src={coverUrl}
+                alt={`${course.title} cover`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-fg-secondary">
+                <ImageIcon size={24} aria-hidden />
+                <span className="text-caption font-medium">No cover image</span>
+              </div>
+            )}
+            <label className="absolute inset-0 flex cursor-pointer items-end justify-center bg-gradient-to-t from-black/65 via-black/15 to-transparent p-2.5 opacity-90 transition sm:opacity-0 sm:group-hover:opacity-100">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1 text-caption font-semibold text-fg shadow-md">
+                <Camera size={13} aria-hidden />
+                {coverUrl ? 'Change Cover' : 'Upload Cover'}
+              </span>
+              <input
+                type="file"
+                accept="image/*,.png,.jpg,.jpeg,.webp"
+                className="hidden"
+                disabled={uploadPct !== null}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  void handleCoverSelect(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+
           <div className="min-w-0 flex-1 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={statusTone} dot>
@@ -80,31 +149,41 @@ export function CourseHeroHeader({
                 </span>
               )}
             </div>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button variant="secondary" icon={Eye} onClick={onLivePreview}>
-              Live Preview
-            </Button>
-            <Button variant="secondary" icon={Pencil} onClick={onEditCourse}>
-              Edit Course
-            </Button>
-            <Button variant="secondary" icon={Plus} onClick={onAddModule}>
-              Add Module
-            </Button>
-            {course.status === 'DRAFT' && (
-              <Button icon={Send} onClick={onRequestPublish}>
-                Submit for Publish
-              </Button>
+            {uploadPct !== null && (
+              <div className="max-w-xs space-y-1 pt-1">
+                <div className="flex justify-between text-caption text-fg-secondary">
+                  <span>Uploading cover image…</span>
+                  <span className="tabular">{uploadPct}%</span>
+                </div>
+                <ProgressBar value={uploadPct} />
+              </div>
             )}
-            {course.status === 'PUBLISHED' && (
-              <Button variant="secondary" icon={Archive} onClick={onRequestArchive}>
-                Request Archive
+
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <Button variant="secondary" icon={Eye} onClick={onLivePreview}>
+                Live Preview
               </Button>
-            )}
-            <Button variant="danger" icon={Trash2} onClick={onRequestDelete}>
-              Delete
-            </Button>
+              <Button variant="secondary" icon={Pencil} onClick={onEditCourse}>
+                Edit Course
+              </Button>
+              <Button variant="secondary" icon={Plus} onClick={onAddModule}>
+                Add Module
+              </Button>
+              {course.status === 'DRAFT' && (
+                <Button icon={Send} onClick={onRequestPublish}>
+                  Submit for Publish
+                </Button>
+              )}
+              {course.status === 'PUBLISHED' && (
+                <Button variant="secondary" icon={Archive} onClick={onRequestArchive}>
+                  Request Archive
+                </Button>
+              )}
+              <Button variant="danger" icon={Trash2} onClick={onRequestDelete}>
+                Delete
+              </Button>
+            </div>
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import {
   Badge, Button, Card, Dialog, EmptyState, PageHeader, SearchField, TextInput, useModal, useToast,
 } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
+import { getCachedCourseCover } from '@/lib/courseMedia';
 import { CourseHeroHeader } from '@/components/courses/CourseHeroHeader';
 import { CreateCourseModal } from '@/components/courses/CreateCourseModal';
 import { EditCourseModal } from '@/components/courses/EditCourseModal';
@@ -265,26 +266,36 @@ export default function BackendCoursesPage() {
             ) : (
               courses.map((c) => {
                 const isSelected = selected?.id === c.id;
+                const thumb = c.thumbnailUrl || getCachedCourseCover(c.id);
                 return (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => void loadCourseStudio(c.id)}
-                    className={`w-full space-y-1.5 p-3.5 text-left transition hover:bg-surface ${
+                    className={`flex w-full items-start gap-3 p-3.5 text-left transition hover:bg-surface ${
                       isSelected ? 'bg-brand-subtle/60 border-l-2 border-l-brand' : ''
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="line-clamp-2 text-body-sm font-semibold text-fg">{c.title}</span>
-                      <Badge
-                        tone={c.status === 'PUBLISHED' ? 'success' : c.status === 'ARCHIVED' ? 'neutral' : 'highlight'}
-                      >
-                        {c.status}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center justify-between text-caption text-fg-secondary">
-                      <span>{c.category}</span>
-                      <span>{c.priceCents > 0 ? `$${(c.priceCents / 100).toFixed(0)}` : 'Free'}</span>
+                    {thumb ? (
+                      <img src={thumb} alt="" className="h-11 w-16 shrink-0 rounded-md object-cover border border-line" />
+                    ) : (
+                      <span className="flex h-11 w-16 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg-brand">
+                        <BookOpen size={16} aria-hidden />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="line-clamp-2 text-body-sm font-semibold text-fg">{c.title}</span>
+                        <Badge
+                          tone={c.status === 'PUBLISHED' ? 'success' : c.status === 'ARCHIVED' ? 'neutral' : 'highlight'}
+                        >
+                          {c.status}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between text-caption text-fg-secondary">
+                        <span>{c.category}</span>
+                        <span>{c.priceCents > 0 ? `$${(c.priceCents / 100).toFixed(0)}` : 'Free'}</span>
+                      </div>
                     </div>
                   </button>
                 );
@@ -329,6 +340,10 @@ export default function BackendCoursesPage() {
                 onRequestDelete={() => {
                   setDeleteReason('');
                   setDeleteTarget(selected);
+                }}
+                onCoverUpdated={(url) => {
+                  setSelected((prev) => (prev ? { ...prev, thumbnailUrl: url } : null));
+                  void queryClient.invalidateQueries({ queryKey: ['courses'] });
                 }}
               />
 
