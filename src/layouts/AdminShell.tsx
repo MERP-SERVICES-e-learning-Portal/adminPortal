@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, Award, BarChart3, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck,
-  Database, FileCheck2, FolderKanban, Landmark, LayoutDashboard, LogOut, Mail, Megaphone,
+  Database, FileCheck2, FolderKanban, Globe, Inbox, Landmark, LayoutDashboard, LogOut, Mail, Megaphone,
   Menu as MenuIcon, MessageSquareQuote, ScrollText, ShieldCheck, Sparkles, Tag, User as UserIcon, UserPlus,
   Users, X,
 } from 'lucide-react';
@@ -19,19 +19,21 @@ import { useAuth } from '@/store/AuthContext';
 
 export const ADMIN_NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
+  { to: '/web-studio', icon: Globe, label: 'Web Studio (CMS)', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/inbox', icon: Inbox, label: 'Leads & Support', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing' },
-  { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
-  { to: '/analytics', icon: BarChart3, label: 'Course Analytics' },
-  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
-  { to: '/forms', icon: CalendarDays, label: 'Events' },
+  { to: '/forms', icon: CalendarDays, label: 'Event Forms' },
   { to: '/surveys', icon: MessageSquareQuote, label: 'Surveys' },
   { to: '/courses', icon: BookOpen, label: 'Courses' },
-  { to: '/storage', icon: FolderKanban, label: 'Document Storage' },
   { to: '/assignments', icon: ClipboardCheck, label: 'Assessments' },
   { to: '/ai-grading', icon: Sparkles, label: 'AI Grading' },
   { to: '/students', icon: Users, label: 'Learners', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
+  { to: '/analytics', icon: BarChart3, label: 'Course Analytics' },
   { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/storage', icon: FolderKanban, label: 'Document Storage' },
+  { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
+  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/finance', icon: Landmark, label: 'Finance Tracker', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/coupons', icon: Tag, label: 'Coupons & Promos', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
@@ -199,17 +201,23 @@ export default function AdminShell() {
   const groups: [string, typeof nav][] = [
     ['Overview', nav.filter((n) => n.to === '/')],
     [
-      'Onboarding & Growth',
+      'Public Website & Marketing',
+      nav.filter((n) => ['/web-studio', '/inbox', '/email-marketing', '/forms', '/surveys'].includes(n.to)),
+    ],
+    [
+      'LMS Core & Curriculum',
       nav.filter((n) =>
-        ['/onboarding', '/email-marketing', '/engagement', '/analytics', '/mail-delivery', '/forms', '/surveys'].includes(n.to),
+        ['/courses', '/assignments', '/ai-grading', '/students', '/engagement', '/analytics', '/certificates', '/storage'].includes(
+          n.to,
+        ),
       ),
     ],
     [
-      'Learning & Content',
-      nav.filter((n) => ['/courses', '/storage', '/assignments', '/ai-grading', '/students', '/certificates'].includes(n.to)),
+      'Onboarding & Mail',
+      nav.filter((n) => ['/onboarding', '/mail-delivery'].includes(n.to)),
     ],
     [
-      'Account & Finance',
+      'Commerce & Finance',
       nav.filter((n) => ['/finance', '/coupons'].includes(n.to)),
     ],
     [

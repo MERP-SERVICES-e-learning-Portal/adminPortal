@@ -7,6 +7,8 @@ import { ForgotPassword, Login, Register } from '@/pages/auth/AuthPages';
 import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const WebStudioPage = lazy(() => import('@/pages/WebStudioPage'));
+const LeadsInboxPage = lazy(() => import('@/pages/LeadsInboxPage'));
 const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
 const CourseAnalyticsPage = lazy(() => import('@/pages/CourseAnalyticsPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
@@ -64,6 +66,14 @@ const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: withSuspense(<DashboardPage />) },
+          {
+            path: 'web-studio',
+            element: <RequirePermission permission="courses:write">{withSuspense(<WebStudioPage />)}</RequirePermission>,
+          },
+          {
+            path: 'inbox',
+            element: <RequirePermission permission="marketing:manage">{withSuspense(<LeadsInboxPage />)}</RequirePermission>,
+          },
           { path: 'courses', element: withSuspense(<CoursesPage />) },
           {
             path: 'students',
