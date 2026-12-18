@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, BookOpen, ClipboardCheck, Layers, Plus } from 'lucide-react';
 import {
-  Badge, Button, Card, Dialog, EmptyState, PageHeader, SearchField, TextInput, useModal, useToast,
+  Badge, Button, Card, Dialog, EmptyState, PageHeader, TextInput, useModal, useToast,
 } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { getCachedCourseCover } from '@/lib/courseMedia';
@@ -12,6 +12,7 @@ import { EditCourseModal } from '@/components/courses/EditCourseModal';
 import { LiveCoursePreviewModal } from '@/components/courses/LiveCoursePreviewModal';
 import { CurriculumTab } from '@/components/courses/CurriculumTab';
 import { CourseAssessmentsTab } from '@/components/courses/CourseAssessmentsTab';
+import { SmartCourseSearch } from '@/components/courses/SmartCourseSearch';
 import {
   backendApi,
   type AssessmentItem,
@@ -21,7 +22,7 @@ import {
 import { ApiError } from '@/lib/http';
 
 type StudioTab = 'curriculum' | 'assessments';
-type StatusFilter = 'ALL' | 'PUBLISHED' | 'DRAFT' | 'ARCHIVED';
+type StatusFilter = 'ALL' | 'PUBLISHED' | 'COMING_SOON' | 'DRAFT' | 'ARCHIVED';
 
 export default function BackendCoursesPage() {
   const toast = useToast();
@@ -161,6 +162,30 @@ export default function BackendCoursesPage() {
     }
   };
 
+  const handleToggleComingSoon = async (course: BackendCourse) => {
+    const nextStatus = course.status === 'COMING_SOON' ? 'DRAFT' : 'COMING_SOON';
+    try {
+      const updated = await backendApi.courses.updateStatus(course.id, nextStatus);
+      setSelected((prev) => (prev ? { ...prev, status: updated.status } : prev));
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+      void modal.response({
+        tone: 'success',
+        badge: updated.status,
+        title: nextStatus === 'COMING_SOON' ? 'Course Marked Coming Soon' : 'Course Moved to Draft',
+        message:
+          nextStatus === 'COMING_SOON'
+            ? `"${course.title}" is now visible on the public catalogue with a Coming Soon waitlist.`
+            : `"${course.title}" has been returned to Draft status.`,
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Status Update Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to update course status.',
+      });
+    }
+  };
+
   const handleGenerateAiQuizForLesson = async (lessonId: string, lessonTitle: string) => {
     try {
       const created = await backendApi.assessments.aiGenerate(lessonId);
@@ -225,16 +250,18 @@ export default function BackendCoursesPage() {
       <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-3">
           <Card className="space-y-3 p-4">
-            <SearchField
+            <SmartCourseSearch
               value={query}
               onChange={(val) => {
                 setQuery(val);
                 setPage(1);
               }}
-              placeholder="Search courses..."
+              onSelectCourse={(courseId) => {
+                void loadCourseStudio(courseId);
+              }}
             />
             <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-surface p-1.5">
-              {(['ALL', 'PUBLISHED', 'DRAFT', 'ARCHIVED'] as const).map((st) => {
+              {(['ALL', 'PUBLISHED', 'COMING_SOON', 'DRAFT', 'ARCHIVED'] as const).map((st) => {
                 const count =
                   st === 'ALL'
                     ? (coursesPage?.items ?? []).length
@@ -242,19 +269,23 @@ export default function BackendCoursesPage() {
                 const dotColor =
                   st === 'PUBLISHED'
                     ? 'bg-accent-green'
-                    : st === 'DRAFT'
-                      ? 'bg-accent-orange'
-                      : st === 'ARCHIVED'
-                        ? 'bg-fg-tertiary'
-                        : 'bg-brand';
+                    : st === 'COMING_SOON'
+                      ? 'bg-accent-blue'
+                      : st === 'DRAFT'
+                        ? 'bg-accent-orange'
+                        : st === 'ARCHIVED'
+                          ? 'bg-fg-tertiary'
+                          : 'bg-brand';
                 const label =
                   st === 'ALL'
                     ? 'All'
                     : st === 'PUBLISHED'
                       ? 'Published'
-                      : st === 'DRAFT'
-                        ? 'Drafts'
-                        : 'Archived';
+                      : st === 'COMING_SOON'
+                        ? 'Soon'
+                        : st === 'DRAFT'
+                          ? 'Drafts'
+                          : 'Archived';
                 return (
                   <button
                     key={st}
@@ -357,6 +388,7 @@ export default function BackendCoursesPage() {
                 onEditCourse={() => setEditModalOpen(true)}
                 onLivePreview={() => setPreviewOpen(true)}
                 onRequestPublish={() => void handleRequestPublish(selected)}
+                onToggleComingSoon={() => void handleToggleComingSoon(selected)}
                 onRequestArchive={() => void handleRequestArchive(selected)}
                 onRequestDelete={() => {
                   setDeleteReason('');

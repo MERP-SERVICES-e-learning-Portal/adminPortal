@@ -61,7 +61,7 @@ export interface BackendCourse {
   title: string;
   slug: string;
   description: string;
-  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  status: 'DRAFT' | 'COMING_SOON' | 'PUBLISHED' | 'ARCHIVED';
   passingScore: number;
   priceCents: number;
   currency: string;
@@ -345,6 +345,25 @@ export interface FormSubmissionItem {
   submittedAt: string;
 }
 
+export interface CourseSuggestResult {
+  courses: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    category: string;
+    status: 'DRAFT' | 'COMING_SOON' | 'PUBLISHED' | 'ARCHIVED';
+    priceCents: number;
+    currency: string;
+  }>;
+  categories: string[];
+  lessons: Array<{
+    id: string;
+    title: string;
+    courseId: string;
+    courseTitle: string;
+  }>;
+}
+
 export interface EmailDeliveryLogItem {
   id: string;
   toEmail: string;
@@ -436,6 +455,10 @@ export const backendApi = {
       return apiRequest<PaginatedResult<BackendCourse>>(`/admin/courses${toQueryString(params)}`, {
         signal: params?.signal,
       });
+    },
+    suggestCourses(q?: string) {
+      const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+      return apiRequest<CourseSuggestResult>(`/admin/courses/suggest${qs}`);
     },
     listStudents(params?: PageParams) {
       return apiRequest<PaginatedResult<StudentSummaryItem>>(
@@ -607,6 +630,12 @@ export const backendApi = {
       return apiRequest<BackendCourse>(`/courses/${courseId}`, {
         method: 'PATCH',
         body: JSON.stringify(dto),
+      });
+    },
+    updateStatus(courseId: string, status: 'DRAFT' | 'COMING_SOON' | 'PUBLISHED' | 'ARCHIVED') {
+      return apiRequest<BackendCourse>(`/courses/${courseId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
       });
     },
     reorderModules(courseId: string, moduleIds: string[]) {
@@ -984,6 +1013,61 @@ export const backendApi = {
         method: 'POST',
         skipAuth: true,
         body: JSON.stringify(dto),
+      });
+    },
+  },
+  webStudio: {
+    getConfig<T = Record<string, unknown>>() {
+      return apiRequest<T>('/admin/web-studio');
+    },
+    updateConfig<T = Record<string, unknown>>(dto: Partial<T>) {
+      return apiRequest<T>('/admin/web-studio', {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      });
+    },
+    listSubscribers<T>(params?: PageParams & { q?: string }) {
+      return apiRequest<PaginatedResult<T>>(`/admin/leads/subscribers${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
+    },
+    listWaitlist<T>(params?: PageParams & { q?: string }) {
+      return apiRequest<PaginatedResult<T>>(`/admin/leads/waitlist${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
+    },
+    listSupportSessions<T>(params?: PageParams & { status?: string }) {
+      return apiRequest<PaginatedResult<T>>(`/admin/support/sessions${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
+    },
+    listSupportMessages<T>(sessionId: string) {
+      return apiRequest<T[]>(`/admin/support/sessions/${encodeURIComponent(sessionId)}/messages`);
+    },
+    replySupportSession<T>(sessionId: string, text: string) {
+      return apiRequest<T>(`/admin/support/sessions/${encodeURIComponent(sessionId)}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+    },
+    updateSupportStatus<T>(sessionId: string, status: 'QUEUED' | 'ACTIVE' | 'RESOLVED') {
+      return apiRequest<T>(`/admin/support/sessions/${encodeURIComponent(sessionId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    },
+    listFeedback<T>(params?: PageParams & { status?: string }) {
+      return apiRequest<PaginatedResult<T>>(`/admin/feedback${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
+    },
+    updateFeedbackStatus<T>(
+      id: string,
+      status: 'PENDING' | 'APPROVED' | 'PUBLISHED' | 'ARCHIVED',
+    ) {
+      return apiRequest<T>(`/admin/feedback/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
       });
     },
   },

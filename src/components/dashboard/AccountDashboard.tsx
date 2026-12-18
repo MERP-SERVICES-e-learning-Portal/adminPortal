@@ -31,6 +31,7 @@ import { useAuth } from '@/store/AuthContext';
 
 const COURSE_STATUS_TONE = {
   PUBLISHED: 'success',
+  COMING_SOON: 'brand',
   DRAFT: 'warning',
   ARCHIVED: 'neutral',
 } as const;

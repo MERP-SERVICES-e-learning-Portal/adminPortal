@@ -22,6 +22,7 @@ export function CourseHeroHeader({
   onEditCourse,
   onLivePreview,
   onRequestPublish,
+  onToggleComingSoon,
   onRequestArchive,
   onRequestDelete,
   onCoverUpdated,
@@ -32,6 +33,7 @@ export function CourseHeroHeader({
   onEditCourse: () => void;
   onLivePreview: () => void;
   onRequestPublish: () => void;
+  onToggleComingSoon?: () => void;
   onRequestArchive: () => void;
   onRequestDelete: () => void;
   onCoverUpdated?: (url: string) => void;
@@ -207,10 +209,17 @@ export function CourseHeroHeader({
               <Button variant="secondary" icon={Plus} onClick={onAddModule}>
                 Add Module
               </Button>
-              {course.status === 'DRAFT' && (
-                <Button icon={Send} onClick={onRequestPublish}>
-                  Submit for Publish
-                </Button>
+              {(course.status === 'DRAFT' || course.status === 'COMING_SOON') && (
+                <>
+                  {onToggleComingSoon && (
+                    <Button variant="secondary" icon={Clock} onClick={onToggleComingSoon}>
+                      {course.status === 'COMING_SOON' ? 'Move to Draft' : 'Mark Coming Soon'}
+                    </Button>
+                  )}
+                  <Button icon={Send} onClick={onRequestPublish}>
+                    Submit for Publish
+                  </Button>
+                </>
               )}
               {course.status === 'PUBLISHED' && (
                 <Button variant="secondary" icon={Archive} onClick={onRequestArchive}>
