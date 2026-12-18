@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, Award, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck,
+  AlertTriangle, Award, BarChart3, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck,
   Database, FileCheck2, FolderKanban, Landmark, LayoutDashboard, LogOut, Mail, Megaphone,
   Menu as MenuIcon, MessageSquareQuote, ScrollText, ShieldCheck, Sparkles, Tag, User as UserIcon, UserPlus,
   Users, X,
@@ -14,6 +14,7 @@ import {
 import { focusables, useFocusTrap } from '@/lib/a11y';
 import { backendApi } from '@/lib/backendApi';
 import { useEventStream } from '@/lib/useEventStream';
+import { useIdleLogout } from '@/lib/useIdleLogout';
 import { useAuth } from '@/store/AuthContext';
 
 export const ADMIN_NAV = [
@@ -21,6 +22,7 @@ export const ADMIN_NAV = [
   { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
   { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing' },
   { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
+  { to: '/analytics', icon: BarChart3, label: 'Course Analytics' },
   { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
   { to: '/forms', icon: CalendarDays, label: 'Events' },
   { to: '/surveys', icon: MessageSquareQuote, label: 'Surveys' },
@@ -175,6 +177,16 @@ export default function AdminShell() {
     toast(`Live sync: ${evt.type}`, 'neutral');
   });
 
+  const { warningSecondsLeft, staySignedIn } = useIdleLogout(
+    Boolean(user),
+    async () => {
+      await logout();
+      toast('Signed out due to inactivity', 'neutral');
+      navigate('/login?reason=idle', { replace: true });
+    },
+    () => backendApi.auth.me().then(() => undefined).catch(() => undefined),
+  );
+
   useEffect(() => {
     if (!user) return;
     void backendApi.platformOps.heartbeat().catch(() => undefined);
@@ -189,7 +201,7 @@ export default function AdminShell() {
     [
       'Onboarding & Growth',
       nav.filter((n) =>
-        ['/onboarding', '/email-marketing', '/engagement', '/mail-delivery', '/forms', '/surveys'].includes(n.to),
+        ['/onboarding', '/email-marketing', '/engagement', '/analytics', '/mail-delivery', '/forms', '/surveys'].includes(n.to),
       ),
     ],
     [
@@ -270,11 +282,33 @@ export default function AdminShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="w-full max-w-[1600px] px-4 py-6 outline-none focus-visible:shadow-none md:px-6 lg:px-8"
+          className="min-w-0 w-full max-w-[1600px] overflow-x-hidden px-4 py-6 outline-none focus-visible:shadow-none md:px-6 lg:px-8"
         >
           <Outlet />
         </main>
       </AppShell>
+
+      <Dialog
+        open={warningSecondsLeft !== null}
+        onClose={staySignedIn}
+        title="Session Expiring Soon"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => void confirmLogout()}>
+              Sign out now
+            </Button>
+            <Button variant="primary" onClick={staySignedIn}>
+              Stay signed in
+            </Button>
+          </>
+        }
+      >
+        <p className="text-body-md text-fg-secondary">
+          For your security, you will be automatically signed out in{' '}
+          <strong className="text-fg">{warningSecondsLeft ?? 0}s</strong> due to inactivity.
+        </p>
+      </Dialog>
 
       <Dialog
         open={cmdOpen}

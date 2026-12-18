@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ClipboardCheck, Download, Eye, Plus, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, Select, TextInput, useModal, useToast } from '@/components/ui';
 import {
   DEFAULT_WORKSPACE_CONFIG,
   PracticalWorkspaceEditor,
@@ -168,37 +168,30 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
       />
 
       {courses.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          <select
+        <div className="grid gap-3 md:grid-cols-2">
+          <Select
             aria-label="Select course"
+            label="Course"
             value={selectedCourseId}
             onChange={(e) => {
               setSelectedCourseId(e.target.value);
               const firstL = courses.find((c) => c.id === e.target.value)?.modules?.[0]?.lessons?.[0]?.id || '';
               setLessonId(firstL);
             }}
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-          >
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title} ({c.status})
-              </option>
-            ))}
-          </select>
+            options={courses.map((c) => ({ value: c.id, label: `${c.title} (${c.status})` }))}
+          />
 
           {assessments.length > 0 && (
-            <select
+            <Select
               aria-label="Select assessment"
+              label="Assessment"
               value={selectedAssessmentId}
               onChange={(e) => setSelectedAssessmentId(e.target.value)}
-              className="rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-            >
-              {assessments.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.title} ({a.type} · {a._count.submissions} submissions)
-                </option>
-              ))}
-            </select>
+              options={assessments.map((a) => ({
+                value: a.id,
+                label: `${a.title} (${a.type} · ${a._count.submissions} submissions)`,
+              }))}
+            />
           )}
         </div>
       )}
@@ -207,38 +200,24 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
         <Card className="space-y-4 p-5">
           <h2 className="text-title-sm font-semibold">Create Assessment / Quiz</h2>
           <form onSubmit={(e) => void handleCreateAssessment(e)} className="grid gap-3 md:grid-cols-2">
-            <div>
-              <label htmlFor="assessment-lesson" className="mb-1.5 block text-label-md text-fg">
-                Target Lesson
-              </label>
-              <select
-                id="assessment-lesson"
-                value={lessonId}
-                onChange={(e) => setLessonId(e.target.value)}
-                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-              >
-                {currentLessons.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="assessment-type" className="mb-1.5 block text-label-md text-fg">
-                Grading Mode
-              </label>
-              <select
-                id="assessment-type"
-                value={type}
-                onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')}
-                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-              >
-                <option value="CODE_CHALLENGE">CODE CHALLENGE (In-Course Editor)</option>
-                <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
-                <option value="QUIZ">QUIZ (Instant Auto-Grade)</option>
-              </select>
-            </div>
+            <Select
+              id="assessment-lesson"
+              label="Target Lesson"
+              value={lessonId}
+              onChange={(e) => setLessonId(e.target.value)}
+              options={currentLessons.map((l) => ({ value: l.id, label: l.title }))}
+            />
+            <Select
+              id="assessment-type"
+              label="Grading Mode"
+              value={type}
+              onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')}
+              options={[
+                { value: 'CODE_CHALLENGE', label: 'Code Challenge (In-Course Editor)' },
+                { value: 'ASSIGNMENT', label: 'Assignment (AI Rubric Grader)' },
+                { value: 'QUIZ', label: 'Quiz (Instant Auto-Grade)' },
+              ]}
+            />
             <TextInput
               label="Assessment Title"
               value={title}

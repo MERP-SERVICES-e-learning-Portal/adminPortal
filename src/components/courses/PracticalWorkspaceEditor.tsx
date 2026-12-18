@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Code2, FileText, Play, Terminal } from 'lucide-react';
-import { Badge, Button, Card, TextInput } from '@/components/ui';
+import { Badge, Button, Card, Select, TextInput } from '@/components/ui';
 
 export type WorkspaceMode = 'STANDARD' | 'CODE_SANDBOX' | 'CASE_STUDY';
 export type CodeLanguage = 'typescript' | 'python' | 'sql' | 'bash';
@@ -114,35 +114,32 @@ export function PracticalWorkspaceEditor({
             In-Course Practical Workspace Sync
           </span>
         </div>
-        <select
+        <Select
+          wrapperClassName="w-52"
           value={value.mode}
           onChange={(e) => onChange?.({ ...value, mode: e.target.value as WorkspaceMode })}
-          className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-caption font-medium text-fg"
-        >
-          <option value="CODE_SANDBOX">Code Editor Sandbox</option>
-          <option value="CASE_STUDY">Case Study / Deliverable</option>
-          <option value="STANDARD">Standard Written Response</option>
-        </select>
+          options={[
+            { value: 'CODE_SANDBOX', label: 'Code Editor Sandbox' },
+            { value: 'CASE_STUDY', label: 'Case Study / Deliverable' },
+            { value: 'STANDARD', label: 'Standard Written Response' },
+          ]}
+        />
       </div>
 
       {value.mode === 'CODE_SANDBOX' && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-caption font-medium text-fg-secondary">
-                Runtime / Language
-              </label>
-              <select
-                value={value.language}
-                onChange={(e) => onChange?.({ ...value, language: e.target.value as CodeLanguage })}
-                className="w-full rounded-lg border border-line bg-canvas px-2.5 py-2 text-body-sm text-fg"
-              >
-                <option value="typescript">TypeScript / Node.js</option>
-                <option value="python">Python 3</option>
-                <option value="sql">PostgreSQL / SQL</option>
-                <option value="bash">Linux / Docker CLI</option>
-              </select>
-            </div>
+            <Select
+              label="Runtime / Language"
+              value={value.language}
+              onChange={(e) => onChange?.({ ...value, language: e.target.value as CodeLanguage })}
+              options={[
+                { value: 'typescript', label: 'TypeScript / Node.js' },
+                { value: 'python', label: 'Python 3' },
+                { value: 'sql', label: 'PostgreSQL / SQL' },
+                { value: 'bash', label: 'Linux / Docker CLI' },
+              ]}
+            />
             <TextInput
               label="Expected Output / Assertion"
               value={value.expectedOutput}

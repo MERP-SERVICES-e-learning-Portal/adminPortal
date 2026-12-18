@@ -1,0 +1,826 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  BarChart3, Check, Copy, Download, ExternalLink, Eye, FileUp, MessageSquareQuote, Plus,
+  Star, Trash2, Users, X,
+} from 'lucide-react';
+import {
+  Badge, Button, Card, Dialog, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
+  useToast,
+} from '@/components/ui';
+import {
+  backendApi,
+  type FormFieldDef,
+  type FormSubmissionItem,
+  type RegistrationFormItem,
+} from '@/lib/backendApi';
+import { exportCsv } from '@/lib/csv';
+import { ApiError } from '@/lib/http';
+import { parseSurveyDocument } from '@/lib/surveyParser';
+
+const RATING_SCALE = [
+  '1 - Very Dissatisfied',
+  '2 - Dissatisfied',
+  '3 - Neutral',
+  '4 - Satisfied',
+  '5 - Very Satisfied',
+];
+
+interface SurveyTemplate {
+  id: string;
+  label: string;
+  tagline: string;
+  title: string;
+  description: string;
+  fields: FormFieldDef[];
+}
+
+const SURVEY_TEMPLATES: SurveyTemplate[] = [
+  {
+    id: 'course-csat',
+    label: 'Course Feedback',
+    tagline: 'Ratings, pacing & suggestions',
+    title: 'Course & Instructor Satisfaction',
+    description: 'Share your experience to help us make this course even better.',
+    fields: [
+      { id: 'overall_rating', label: 'How would you rate this course overall?', type: 'select', options: RATING_SCALE, required: true },
+      { id: 'pace', label: 'How was the course pacing?', type: 'select', options: ['Too slow', 'Just right', 'Too fast'], required: true },
+      { id: 'recommend', label: 'Would you recommend this course to a friend?', type: 'checkbox', required: false },
+      { id: 'improvements', label: 'Any suggestions for improvement?', type: 'textarea', required: false },
+    ],
+  },
+  {
+    id: 'event-feedback',
+    label: 'Event Feedback',
+    tagline: 'Live session & speaker check-in',
+    title: 'Live Session Feedback',
+    description: 'Tell us what you enjoyed most from today’s session.',
+    fields: [
+      { id: 'session_rating', label: 'How valuable was today’s session?', type: 'select', options: RATING_SCALE, required: true },
+      { id: 'best_part', label: 'What was your biggest takeaway?', type: 'text', required: true },
+      { id: 'suggestions', label: 'What topic should we cover next?', type: 'textarea', required: false },
+    ],
+  },
+  {
+    id: 'learner-needs',
+    label: 'Learner Goals',
+    tagline: 'Skill level & study goals',
+    title: 'Learner Goals Check-In',
+    description: 'Help us tailor the learning experience to your goals.',
+    fields: [
+      { id: 'experience_level', label: 'What is your current experience level?', type: 'select', options: ['Beginner', 'Intermediate', 'Advanced'], required: true },
+      { id: 'primary_goal', label: 'What is your main goal for joining?', type: 'text', required: true },
+      { id: 'weekly_hours', label: 'How much time can you dedicate weekly?', type: 'select', options: ['Under 5 hours', '5–10 hours', '10+ hours'], required: true },
+    ],
+  },
+  {
+    id: 'blank',
+    label: 'Blank Survey',
+    tagline: 'Start fresh with your own questions',
+    title: '',
+    description: '',
+    fields: [
+      { id: 'overall_rating', label: 'How was your experience?', type: 'select', options: RATING_SCALE, required: true },
+    ],
+  },
+];
+
+type FriendlyQuestionType = 'rating' | 'choice' | 'long_text' | 'short_text' | 'yes_no';
+
+function friendlyTypeLabel(field: FormFieldDef): string {
+  if (field.type === 'select') {
+    const isRating =
+      field.options?.length === 5 && field.options.every((o, i) => o.startsWith(`${i + 1} -`));
+    return isRating ? '1–5 Rating' : 'Multiple Choice';
+  }
+  if (field.type === 'checkbox') return 'Yes / No';
+  if (field.type === 'textarea') return 'Written Answer';
+  return 'Short Answer';
+}
+
+export default function SurveysPage() {
+  const toast = useToast();
+  const modal = useModal();
+  const queryClient = useQueryClient();
+
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [title, setTitle] = useState(SURVEY_TEMPLATES[0].title);
+  const [description, setDescription] = useState(SURVEY_TEMPLATES[0].description);
+  const [fields, setFields] = useState<FormFieldDef[]>(SURVEY_TEMPLATES[0].fields);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('course-csat');
+
+  const [newLabel, setNewLabel] = useState('');
+  const [newType, setNewType] = useState<FriendlyQuestionType>('rating');
+  const [newChoices, setNewChoices] = useState('Excellent, Good, Fair');
+  const [parsingDoc, setParsingDoc] = useState(false);
+
+  const [selectedSurveyId, setSelectedSurveyId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | FormSubmissionItem['status']>('ALL');
+
+  const { data: formsData, isFetching } = useQuery({
+    queryKey: ['forms'],
+    queryFn: () => backendApi.forms.list({ page: 1, limit: 50 }),
+  });
+
+  const surveys = useMemo(
+    () => (formsData?.items ?? []).filter((f) => f.type === 'SURVEY'),
+    [formsData?.items],
+  );
+
+  const activeSurvey = useMemo(
+    () => surveys.find((s) => s.id === selectedSurveyId) ?? surveys[0] ?? null,
+    [surveys, selectedSurveyId],
+  );
+
+  const { data: submissionsData, isFetching: isFetchingSubmissions } = useQuery({
+    queryKey: ['forms', 'submissions', activeSurvey?.id],
+    queryFn: () => backendApi.forms.listSubmissions(activeSurvey!.id),
+    enabled: Boolean(activeSurvey?.id),
+  });
+
+  const submissions = submissionsData?.items ?? [];
+  const filteredSubmissions = useMemo(
+    () => (statusFilter === 'ALL' ? submissions : submissions.filter((s) => s.status === statusFilter)),
+    [submissions, statusFilter],
+  );
+
+  const totalResponses = useMemo(
+    () => surveys.reduce((sum, s) => sum + (s._count?.submissions ?? 0), 0),
+    [surveys],
+  );
+  const publishedCount = useMemo(() => surveys.filter((s) => s.isPublished).length, [surveys]);
+
+  const questionBreakdown = useMemo(() => {
+    if (!activeSurvey || submissions.length === 0) return [];
+    return activeSurvey.fieldsJson
+      .filter((f) => f.type === 'select' || f.type === 'checkbox')
+      .map((field) => {
+        const counts = new Map<string, number>();
+        for (const s of submissions) {
+          const raw = s.answersJson?.[field.id];
+          const key = field.type === 'checkbox' ? (raw ? 'Yes' : 'No') : String(raw ?? 'No answer');
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        return {
+          id: field.id,
+          label: field.label,
+          entries: Array.from(counts.entries()).sort((a, b) => b[1] - a[1]),
+        };
+      });
+  }, [activeSurvey, submissions]);
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      backendApi.forms.create({
+        title: title.trim(),
+        type: 'SURVEY',
+        description: description.trim() || undefined,
+        fields,
+        isPublished: true,
+      }),
+    onSuccess: (created) => {
+      setBuilderOpen(false);
+      setSelectedSurveyId(created.id);
+      void queryClient.invalidateQueries({ queryKey: ['forms'] });
+      const publicUrl = `${window.location.origin}/f/${created.slug}`;
+      void modal.response({
+        tone: 'success',
+        badge: 'Live Survey',
+        title: 'Your Survey Is Ready',
+        message: 'Share this link with your learners or attendees to start collecting responses.',
+        details: [
+          { label: 'Survey', value: created.title },
+          { label: 'Questions', value: `${created.fieldsJson.length}` },
+          { label: 'Share Link', value: publicUrl },
+        ],
+        rawPayload: publicUrl,
+      });
+    },
+    onError: (err) => {
+      void modal.response({
+        tone: 'danger',
+        title: 'Could Not Publish Survey',
+        message: err instanceof ApiError ? err.message : 'Unable to create survey.',
+      });
+    },
+  });
+
+  const applyTemplate = (tpl: SurveyTemplate) => {
+    setSelectedTemplateId(tpl.id);
+    setTitle(tpl.title);
+    setDescription(tpl.description);
+    setFields(tpl.fields);
+  };
+
+  const handleImportDocument = async (file: File | undefined) => {
+    if (!file) return;
+    setParsingDoc(true);
+    try {
+      const parsed = await parseSurveyDocument(file);
+      setSelectedTemplateId('custom');
+      setTitle(parsed.title);
+      setDescription(parsed.description);
+      setFields(parsed.fields);
+      setBuilderOpen(true);
+      toast(`Loaded ${parsed.fields.length} questions from "${file.name}"`);
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Could Not Read Document',
+        message: err instanceof Error ? err.message : 'Please upload a .txt, .md, .csv, or .json file.',
+      });
+    } finally {
+      setParsingDoc(false);
+    }
+  };
+
+  const addQuestion = () => {
+    if (!newLabel.trim()) return;
+    const id = newLabel
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .slice(0, 32);
+
+    let type: FormFieldDef['type'] = 'text';
+    let options: string[] | undefined;
+
+    if (newType === 'rating') {
+      type = 'select';
+      options = RATING_SCALE;
+    } else if (newType === 'choice') {
+      type = 'select';
+      options = newChoices
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean);
+    } else if (newType === 'long_text') {
+      type = 'textarea';
+    } else if (newType === 'yes_no') {
+      type = 'checkbox';
+    }
+
+    setFields((prev) => [
+      ...prev,
+      {
+        id: `${id || 'q'}_${prev.length + 1}`,
+        label: newLabel.trim(),
+        type,
+        options,
+        required: newType !== 'long_text',
+      },
+    ]);
+    setNewLabel('');
+  };
+
+  const handleTogglePublish = async (survey: RegistrationFormItem) => {
+    try {
+      await backendApi.forms.togglePublish(survey.id, !survey.isPublished);
+      toast(survey.isPublished ? 'Survey moved to Draft' : 'Survey is now Live');
+      void queryClient.invalidateQueries({ queryKey: ['forms'] });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to update survey status.',
+      });
+    }
+  };
+
+  const handleDeleteSurvey = async (survey: RegistrationFormItem) => {
+    const ok = await modal.confirm({
+      tone: 'danger',
+      badge: 'Delete Survey',
+      title: 'Delete This Survey?',
+      message: 'This will remove the survey and deactivate its public link.',
+      confirmLabel: 'Delete Survey',
+      details: [
+        { label: 'Survey', value: survey.title },
+        { label: 'Responses', value: `${survey._count?.submissions ?? 0}` },
+      ],
+    });
+    if (!ok) return;
+    try {
+      await backendApi.forms.remove(survey.id);
+      if (selectedSurveyId === survey.id) setSelectedSurveyId(null);
+      void queryClient.invalidateQueries({ queryKey: ['forms'] });
+      toast('Survey deleted');
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Delete Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to delete survey.',
+      });
+    }
+  };
+
+  const handleDecideResponse = async (
+    sub: FormSubmissionItem,
+    status: 'APPROVED' | 'REJECTED',
+  ) => {
+    try {
+      await backendApi.forms.decideSubmission(sub.id, status);
+      void queryClient.invalidateQueries({ queryKey: ['forms', 'submissions', activeSurvey?.id] });
+      toast(status === 'APPROVED' ? 'Marked as reviewed' : 'Response dismissed');
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err instanceof ApiError ? err.message : 'Could not update response.',
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Surveys"
+        description="Create clean feedback surveys in seconds, share a link with learners, and view live response breakdowns."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-3.5 text-label-md text-fg shadow-sm transition hover:bg-surface">
+              <FileUp size={15} aria-hidden />
+              <span>{parsingDoc ? 'Reading File…' : 'Import from Document'}</span>
+              <input
+                type="file"
+                accept=".txt,.md,.csv,.json"
+                className="hidden"
+                disabled={parsingDoc}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  void handleImportDocument(f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <Button
+              icon={Plus}
+              onClick={() => {
+                applyTemplate(SURVEY_TEMPLATES[0]);
+                setBuilderOpen(true);
+              }}
+            >
+              New Survey
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-caption text-fg-secondary">
+            <span>Total Surveys</span>
+            <MessageSquareQuote size={16} className="text-fg-brand" aria-hidden />
+          </div>
+          <p className="mt-2 text-kpi tabular text-fg">{surveys.length}</p>
+          <p className="mt-0.5 text-caption text-fg-secondary">{publishedCount} live</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-caption text-fg-secondary">
+            <span>Total Responses</span>
+            <Users size={16} className="text-accent-blue" aria-hidden />
+          </div>
+          <p className="mt-2 text-kpi tabular text-fg">{totalResponses}</p>
+          <p className="mt-0.5 text-caption text-fg-secondary">Across all surveys</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-caption text-fg-secondary">
+            <span>Selected Survey</span>
+            <BarChart3 size={16} className="text-fg-success" aria-hidden />
+          </div>
+          <p className="mt-2 text-kpi tabular text-fg">{submissions.length}</p>
+          <p className="mt-0.5 truncate text-caption text-fg-secondary">
+            {activeSurvey ? activeSurvey.title : 'Select a survey below'}
+          </p>
+        </Card>
+      </div>
+
+      {surveys.length === 0 && !isFetching ? (
+        <Card className="p-10">
+          <EmptyState
+            icon={MessageSquareQuote}
+            title="No surveys created yet"
+            description="Click New Survey to start from a ready-made template or import questions from a document."
+            action={
+              <Button
+                icon={Plus}
+                onClick={() => {
+                  applyTemplate(SURVEY_TEMPLATES[0]);
+                  setBuilderOpen(true);
+                }}
+              >
+                Create Your First Survey
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {surveys.map((survey) => {
+            const publicUrl = `${window.location.origin}/f/${survey.slug}`;
+            const isSelected = activeSurvey?.id === survey.id;
+            return (
+              <Card
+                key={survey.id}
+                className={`flex flex-col justify-between gap-4 p-5 transition ${
+                  isSelected ? 'ring-2 ring-[var(--color-border-focus)]' : ''
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-title-lg font-semibold text-fg">{survey.title}</h3>
+                    <Badge tone={survey.isPublished ? 'success' : 'neutral'} dot>
+                      {survey.isPublished ? 'Live' : 'Draft'}
+                    </Badge>
+                  </div>
+                  {survey.description && (
+                    <p className="line-clamp-2 text-body-sm text-fg-secondary">{survey.description}</p>
+                  )}
+                  <div className="flex items-center gap-3 pt-1 text-caption text-fg-secondary">
+                    <span>{survey.fieldsJson.length} questions</span>
+                    <span>·</span>
+                    <span className="font-medium text-fg">{survey._count?.submissions ?? 0} responses</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                  <Button
+                    size="small"
+                    variant={isSelected ? 'primary' : 'secondary'}
+                    onClick={() => setSelectedSurveyId(survey.id)}
+                  >
+                    Responses
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    icon={Copy}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(publicUrl);
+                      toast('Survey link copied');
+                    }}
+                  >
+                    Share Link
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    icon={ExternalLink}
+                    aria-label="Open survey"
+                    onClick={() => window.open(publicUrl, '_blank', 'noopener,noreferrer')}
+                  />
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    onClick={() => void handleTogglePublish(survey)}
+                  >
+                    {survey.isPublished ? 'Pause' : 'Go Live'}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    icon={Trash2}
+                    aria-label="Delete survey"
+                    onClick={() => void handleDeleteSurvey(survey)}
+                  />
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSurvey && (
+        <div className="space-y-6">
+          {questionBreakdown.length > 0 && (
+            <Card className="space-y-4 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-title-lg text-fg">Response Summary · {activeSurvey.title}</h2>
+                <Badge tone="brand">{submissions.length} responses</Badge>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {questionBreakdown.map((qb) => (
+                  <div key={qb.id} className="space-y-2 rounded-lg border border-line bg-surface p-3.5">
+                    <div className="text-body-sm font-semibold text-fg">{qb.label}</div>
+                    {qb.entries.map(([option, count]) => {
+                      const pct = Math.round((count / Math.max(1, submissions.length)) * 100);
+                      return (
+                        <div key={option} className="space-y-1">
+                          <div className="flex justify-between text-caption text-fg-secondary">
+                            <span className="truncate">{option}</span>
+                            <span className="tabular font-medium text-fg">
+                              {count} ({pct}%)
+                            </span>
+                          </div>
+                          <ProgressBar value={pct} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <Card className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-title-lg text-fg">Individual Responses</h2>
+                <p className="text-caption text-fg-secondary">
+                  View each respondent’s answers or export to a spreadsheet.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex rounded-lg border border-line bg-surface p-0.5">
+                  {(['ALL', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`rounded-md px-2.5 py-1 text-caption font-medium transition ${
+                        statusFilter === st ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
+                      }`}
+                    >
+                      {st === 'ALL' ? 'All' : st === 'APPROVED' ? 'Reviewed' : st === 'REJECTED' ? 'Dismissed' : 'New'}
+                    </button>
+                  ))}
+                </div>
+                {filteredSubmissions.length > 0 && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    icon={Download}
+                    onClick={() =>
+                      exportCsv(
+                        `survey-responses-${activeSurvey.slug}.csv`,
+                        [
+                          { header: 'Name', value: (s) => s.submitterName },
+                          { header: 'Email', value: (s) => s.submitterEmail },
+                          { header: 'Status', value: (s) => s.status },
+                          { header: 'Submitted At', value: (s) => s.submittedAt },
+                          { header: 'Responses', value: (s) => JSON.stringify(s.answersJson) },
+                        ],
+                        filteredSubmissions,
+                      )
+                    }
+                  >
+                    Export CSV
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {filteredSubmissions.length === 0 && !isFetchingSubmissions ? (
+              <EmptyState
+                icon={Users}
+                title="No responses yet"
+                description="Share the survey link with learners to start receiving feedback."
+              />
+            ) : (
+              <div className="divide-y divide-line">
+                {filteredSubmissions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 font-medium text-fg">
+                        <span>{s.submitterName}</span>
+                        <Badge
+                          tone={
+                            s.status === 'APPROVED'
+                              ? 'success'
+                              : s.status === 'REJECTED'
+                                ? 'danger'
+                                : 'neutral'
+                          }
+                        >
+                          {s.status === 'APPROVED' ? 'Reviewed' : s.status === 'REJECTED' ? 'Dismissed' : 'New'}
+                        </Badge>
+                      </div>
+                      <p className="text-caption text-fg-secondary">
+                        {s.submitterEmail} · {new Date(s.submittedAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        icon={Eye}
+                        onClick={() =>
+                          void modal.inspect({
+                            title: s.submitterName,
+                            subtitle: `${s.submitterEmail} · ${new Date(s.submittedAt).toLocaleString()}`,
+                            badge: {
+                              label: s.status === 'APPROVED' ? 'Reviewed' : s.status === 'REJECTED' ? 'Dismissed' : 'New',
+                              tone:
+                                s.status === 'APPROVED'
+                                  ? 'success'
+                                  : s.status === 'REJECTED'
+                                    ? 'danger'
+                                    : 'neutral',
+                            },
+                            details: Object.entries(s.answersJson ?? {}).map(([k, v]) => ({
+                              label: k.replace(/_/g, ' '),
+                              value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                            })),
+                          })
+                        }
+                      >
+                        View Answers
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        icon={Check}
+                        onClick={() => void handleDecideResponse(s, 'APPROVED')}
+                      >
+                        Mark Reviewed
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        icon={X}
+                        aria-label="Dismiss response"
+                        onClick={() => void handleDecideResponse(s, 'REJECTED')}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <Dialog
+        open={builderOpen}
+        onClose={() => setBuilderOpen(false)}
+        title="Create New Survey"
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setBuilderOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="survey-builder-form"
+              icon={Plus}
+              loading={createMutation.isPending}
+            >
+              Publish &amp; Get Link
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="survey-builder-form"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (title.trim()) createMutation.mutate();
+          }}
+          className="space-y-5"
+        >
+          <div className="space-y-2">
+            <span className="text-caption font-semibold text-fg-secondary">
+              1. Pick a starting template (or customize below)
+            </span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {SURVEY_TEMPLATES.map((tpl) => {
+                const active = selectedTemplateId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => applyTemplate(tpl)}
+                    className={`rounded-lg border p-3 text-left transition ${
+                      active
+                        ? 'border-brand bg-brand-subtle/60'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
+                  >
+                    <div className="text-body-sm font-semibold text-fg">{tpl.label}</div>
+                    <div className="text-caption text-fg-secondary">{tpl.tagline}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextInput
+              label="Survey Title"
+              placeholder="e.g. Course Feedback Survey"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
+            <TextInput
+              label="Short Welcome Note"
+              placeholder="Takes less than 2 minutes"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-caption font-semibold text-fg-secondary">
+                2. Your Questions ({fields.length})
+              </span>
+              <span className="text-caption text-fg-tertiary">Name &amp; Email are asked automatically</span>
+            </div>
+
+            <div className="space-y-2.5">
+              {fields.map((f, idx) => (
+                <div key={f.id} className="space-y-2 rounded-xl border border-line bg-surface p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-body-sm font-semibold text-fg">
+                        {idx + 1}. {f.label}
+                      </div>
+                      <span className="text-caption text-fg-secondary">{friendlyTypeLabel(f)}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="ghost"
+                      icon={Trash2}
+                      aria-label="Remove question"
+                      onClick={() => setFields((prev) => prev.filter((item) => item.id !== f.id))}
+                    />
+                  </div>
+
+                  {friendlyTypeLabel(f) === '1–5 Rating' && (
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <div
+                          key={n}
+                          className="flex items-center justify-center gap-1 rounded-md border border-line bg-canvas py-1.5 text-caption font-medium text-fg-secondary"
+                        >
+                          <Star size={11} aria-hidden />
+                          {n}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {friendlyTypeLabel(f) === 'Multiple Choice' && f.options && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {f.options.map((opt) => (
+                        <span
+                          key={opt}
+                          className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-caption text-fg-secondary"
+                        >
+                          {opt}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2.5 rounded-xl border border-dashed border-line-strong bg-surface/60 p-3.5">
+              <div className="text-caption font-semibold text-fg">Add another question</div>
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-[200px] flex-1">
+                  <TextInput
+                    label=""
+                    placeholder="Type your question here..."
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                  />
+                </div>
+                <Select
+                  wrapperClassName="w-44"
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value as FriendlyQuestionType)}
+                  options={[
+                    { value: 'rating', label: '1–5 Star Rating' },
+                    { value: 'choice', label: 'Multiple Choice' },
+                    { value: 'long_text', label: 'Written Answer' },
+                    { value: 'short_text', label: 'Short Answer' },
+                    { value: 'yes_no', label: 'Yes / No' },
+                  ]}
+                />
+                <Button type="button" variant="secondary" icon={Plus} onClick={addQuestion}>
+                  Add
+                </Button>
+              </div>
+              {newType === 'choice' && (
+                <TextInput
+                  label="Answer Choices (comma-separated)"
+                  placeholder="Excellent, Good, Fair"
+                  value={newChoices}
+                  onChange={(e) => setNewChoices(e.target.value)}
+                />
+              )}
+            </div>
+          </div>
+        </form>
+      </Dialog>
+    </div>
+  );
+}

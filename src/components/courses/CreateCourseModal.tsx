@@ -62,7 +62,7 @@ export function CreateCourseModal({
         slug: slug.trim(),
         description: description.trim() || title.trim(),
         priceCents: Math.max(0, Math.round((Number(priceUsd) || 0) * 100)),
-        currency: 'USD',
+        currency: 'NGN',
         category: category.trim() || 'Engineering',
       });
       if (coverFile) {
@@ -141,7 +141,7 @@ export function CreateCourseModal({
           />
         </div>
         <TextInput
-          label="Price (USD — 0 for Free)"
+          label="Price (NGN ₦ — 0 for Free)"
           type="number"
           value={priceUsd}
           onChange={(e) => setPriceUsd(e.target.value)}

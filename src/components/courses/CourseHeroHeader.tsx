@@ -5,6 +5,7 @@ import {
 import { Badge, Button, Card, ProgressBar, useModal } from '@/components/ui';
 import type { BackendCourse, CourseAnalyticsSummary } from '@/lib/backendApi';
 import { getCachedCourseCover, uploadCourseCoverImage } from '@/lib/courseMedia';
+import { formatNGN } from '@/lib/format';
 
 function formatTotalDuration(seconds: number): string {
   if (!seconds || seconds <= 0) return '0m';
@@ -49,7 +50,9 @@ export function CourseHeroHeader({
   );
   const priceLabel =
     course.priceCents > 0
-      ? `$${(course.priceCents / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })} ${course.currency || 'USD'}`
+      ? (!course.currency || course.currency === 'NGN' || course.currency === 'USD'
+          ? formatNGN(course.priceCents / 100)
+          : `${(course.priceCents / 100).toLocaleString()} ${course.currency}`)
       : 'Free';
 
   const statusTone =
@@ -160,7 +163,42 @@ export function CourseHeroHeader({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas/70 px-3 py-2 text-caption">
+              <span className="font-semibold text-fg">Publishing Lifecycle:</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                  course.status === 'DRAFT'
+                    ? 'bg-highlight text-fg-warning'
+                    : 'bg-tint-success text-fg-success'
+                }`}
+              >
+                1. Draft Curriculum
+              </span>
+              <span className="text-fg-tertiary">→</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                  course.status === 'PUBLISHED'
+                    ? 'bg-tint-success text-fg-success'
+                    : 'bg-subtle text-fg-secondary'
+                }`}
+              >
+                2. Super Admin Review
+              </span>
+              <span className="text-fg-tertiary">→</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                  course.status === 'PUBLISHED'
+                    ? 'bg-tint-success text-fg-success'
+                    : course.status === 'ARCHIVED'
+                      ? 'bg-subtle text-fg-secondary'
+                      : 'bg-subtle text-fg-tertiary'
+                }`}
+              >
+                {course.status === 'ARCHIVED' ? '3. Archived' : '3. Live to Learners'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button variant="secondary" icon={Eye} onClick={onLivePreview}>
                 Live Preview
               </Button>

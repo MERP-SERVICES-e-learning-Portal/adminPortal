@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Megaphone, Send, Sparkles, Upload } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, Select, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi, type EmailCampaignItem } from '@/lib/backendApi';
 import { ApiError, uploadToPresignedUrl } from '@/lib/http';
@@ -189,37 +189,32 @@ export default function EmailMarketingPage() {
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
             />
-            <div className="space-y-1">
-              <label className="block text-caption font-medium text-fg-secondary">Audience Segment</label>
-              <select
-                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                value={audienceType}
-                onChange={(e) => setAudienceType(e.target.value as EmailCampaignItem['audienceType'])}
-              >
-                <option value="ALL_STUDENTS">All Active Learners</option>
-                <option value="AT_RISK_LEARNERS">At-Risk / Inactive Learners</option>
-                <option value="INGESTED_DOCUMENT">Parsed Document Contact List</option>
-              </select>
-            </div>
+            <Select
+              label="Audience Segment"
+              value={audienceType}
+              onChange={(e) => setAudienceType(e.target.value as EmailCampaignItem['audienceType'])}
+              options={[
+                { value: 'ALL_STUDENTS', label: 'All Active Learners' },
+                { value: 'AT_RISK_LEARNERS', label: 'At-Risk / Inactive Learners' },
+                { value: 'INGESTED_DOCUMENT', label: 'Parsed Document Contact List' },
+              ]}
+            />
 
             {audienceType === 'INGESTED_DOCUMENT' && (
-              <div className="space-y-1">
-                <label className="block text-caption font-medium text-fg-secondary">Select Parsed Document</label>
-                <select
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                  value={selectedIngestionId}
-                  onChange={(e) => setSelectedIngestionId(e.target.value)}
-                >
-                  <option value="">Choose a parsed file…</option>
-                  {ingestions
+              <Select
+                label="Select Parsed Document"
+                value={selectedIngestionId}
+                onChange={(e) => setSelectedIngestionId(e.target.value)}
+                options={[
+                  { value: '', label: 'Choose a parsed file…' },
+                  ...ingestions
                     .filter((j) => j.status === 'COMPLETED' && j.extractedCount > 0)
-                    .map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.fileName} ({j.extractedCount} contacts)
-                      </option>
-                    ))}
-                </select>
-              </div>
+                    .map((j) => ({
+                      value: j.id,
+                      label: `${j.fileName} (${j.extractedCount} contacts)`,
+                    })),
+                ]}
+              />
             )}
 
             <div className="space-y-1">

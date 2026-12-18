@@ -8,9 +8,11 @@ import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
+const CourseAnalyticsPage = lazy(() => import('@/pages/CourseAnalyticsPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
+const AiGradingPage = lazy(() => import('@/pages/AiGradingPage'));
 const CertificatesPage = lazy(() => import('@/pages/CertificatesPage'));
 const FinanceTrackerPage = lazy(() => import('@/pages/FinanceTrackerPage'));
 const CouponsPage = lazy(() => import('@/pages/CouponsPage'));
@@ -18,6 +20,7 @@ const EmailMarketingPage = lazy(() => import('@/pages/EmailMarketingPage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
 const MailDeliveryPage = lazy(() => import('@/pages/MailDeliveryPage'));
 const FormsBuilderPage = lazy(() => import('@/pages/FormsBuilderPage'));
+const SurveysPage = lazy(() => import('@/pages/SurveysPage'));
 const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
 const PublicFormPage = lazy(() => import('@/pages/PublicFormPage'));
 const StorageVaultPage = lazy(() => import('@/pages/StorageVaultPage'));
@@ -76,7 +79,7 @@ const router = createBrowserRouter([
           },
           {
             path: 'ai-grading',
-            element: <RequirePermission permission="assessments:manage">{withSuspense(<AssignmentsPage mode="ai-grading" />)}</RequirePermission>,
+            element: <RequirePermission permission="assessments:manage">{withSuspense(<AiGradingPage />)}</RequirePermission>,
           },
           {
             path: 'certificates',
@@ -95,6 +98,7 @@ const router = createBrowserRouter([
             element: <Navigate to="/finance" replace />,
           },
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
+          { path: 'analytics', element: withSuspense(<CourseAnalyticsPage />) },
           {
             path: 'email-marketing',
             element: <RequirePermission permission="marketing:manage">{withSuspense(<EmailMarketingPage />)}</RequirePermission>,
@@ -113,7 +117,7 @@ const router = createBrowserRouter([
           },
           {
             path: 'surveys',
-            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage mode="SURVEY" />)}</RequirePermission>,
+            element: <RequirePermission permission="forms:manage">{withSuspense(<SurveysPage />)}</RequirePermission>,
           },
           {
             path: 'storage',

@@ -708,6 +708,12 @@ export const backendApi = {
     listDlq() {
       return apiRequest<DlqJobItem[]>('/automation/dlq');
     },
+    retryDlq(jobId: string) {
+      return apiRequest<{ retried: boolean; jobId?: string; reason?: string }>(
+        `/automation/dlq/${encodeURIComponent(jobId)}/retry`,
+        { method: 'POST' },
+      );
+    },
   },
 
   assessments: {

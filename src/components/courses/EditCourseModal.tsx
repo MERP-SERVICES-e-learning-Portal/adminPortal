@@ -109,7 +109,7 @@ export function EditCourseModal({
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput
-            label="Price (USD — 0 for Free)"
+            label="Price (NGN ₦ — 0 for Free)"
             type="number"
             value={priceUsd}
             onChange={(e) => setPriceUsd(e.target.value)}

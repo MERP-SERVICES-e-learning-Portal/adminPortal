@@ -12,17 +12,15 @@ import { EditCourseModal } from '@/components/courses/EditCourseModal';
 import { LiveCoursePreviewModal } from '@/components/courses/LiveCoursePreviewModal';
 import { CurriculumTab } from '@/components/courses/CurriculumTab';
 import { CourseAssessmentsTab } from '@/components/courses/CourseAssessmentsTab';
-import { CourseTrackersTab } from '@/components/courses/CourseTrackersTab';
 import {
   backendApi,
   type AssessmentItem,
   type BackendCourse,
-  type CourseAnalyticsSummary,
   type PaginatedResult,
 } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
 
-type StudioTab = 'curriculum' | 'assessments' | 'trackers';
+type StudioTab = 'curriculum' | 'assessments';
 type StatusFilter = 'ALL' | 'PUBLISHED' | 'DRAFT' | 'ARCHIVED';
 
 export default function BackendCoursesPage() {
@@ -45,7 +43,6 @@ export default function BackendCoursesPage() {
   const [addingModule, setAddingModule] = useState(false);
 
   const [selected, setSelected] = useState<BackendCourse | null>(null);
-  const [analytics, setAnalytics] = useState<CourseAnalyticsSummary | null>(null);
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [activeTab, setActiveTab] = useState<StudioTab>('curriculum');
 
@@ -63,13 +60,11 @@ export default function BackendCoursesPage() {
   const loadCourseStudio = useCallback(
     async (courseId: string) => {
       try {
-        const [detail, kpis, courseAssessments] = await Promise.all([
+        const [detail, courseAssessments] = await Promise.all([
           backendApi.courses.getById(courseId),
-          backendApi.analytics.getCourseAnalytics(courseId).catch(() => null),
           backendApi.assessments.listForCourse(courseId).catch(() => []),
         ]);
         setSelected(detail);
-        setAnalytics(kpis);
         setAssessments(courseAssessments);
       } catch (err) {
         toast(err instanceof ApiError ? err.message : 'Failed to load course detail', 'danger');
@@ -238,19 +233,45 @@ export default function BackendCoursesPage() {
               }}
               placeholder="Search courses..."
             />
-            <div className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface p-1">
-              {(['ALL', 'PUBLISHED', 'DRAFT', 'ARCHIVED'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                    statusFilter === st ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-surface p-1.5">
+              {(['ALL', 'PUBLISHED', 'DRAFT', 'ARCHIVED'] as const).map((st) => {
+                const count =
+                  st === 'ALL'
+                    ? (coursesPage?.items ?? []).length
+                    : (coursesPage?.items ?? []).filter((c) => c.status === st).length;
+                const dotColor =
+                  st === 'PUBLISHED'
+                    ? 'bg-accent-green'
+                    : st === 'DRAFT'
+                      ? 'bg-accent-orange'
+                      : st === 'ARCHIVED'
+                        ? 'bg-fg-tertiary'
+                        : 'bg-brand';
+                const label =
+                  st === 'ALL'
+                    ? 'All'
+                    : st === 'PUBLISHED'
+                      ? 'Published'
+                      : st === 'DRAFT'
+                        ? 'Drafts'
+                        : 'Archived';
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-caption font-medium transition ${
+                      statusFilter === st ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                      {label}
+                    </span>
+                    <span className="tabular text-[11px] opacity-75">{count}</span>
+                  </button>
+                );
+              })}
             </div>
           </Card>
 
@@ -331,7 +352,7 @@ export default function BackendCoursesPage() {
             <>
               <CourseHeroHeader
                 course={selected}
-                analytics={analytics}
+                analytics={null}
                 onAddModule={() => setAddModuleOpen(true)}
                 onEditCourse={() => setEditModalOpen(true)}
                 onLivePreview={() => setPreviewOpen(true)}
@@ -347,32 +368,41 @@ export default function BackendCoursesPage() {
                 }}
               />
 
-              <div className="flex flex-wrap gap-2 border-b border-line pb-2">
-                {(
-                  [
-                    { id: 'curriculum', label: 'Curriculum & Video', icon: Layers },
-                    { id: 'assessments', label: `Assessments (${assessments.length})`, icon: ClipboardCheck },
-                    { id: 'trackers', label: 'Trackers & Analytics', icon: BarChart3 },
-                  ] as const
-                ).map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-label-md transition ${
-                        active
-                          ? 'bg-brand text-fg-onbrand shadow-sm'
-                          : 'bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
-                      }`}
-                    >
-                      <Icon size={15} aria-hidden />
-                      {tab.label}
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: 'curriculum', label: 'Curriculum & Video', icon: Layers },
+                      { id: 'assessments', label: `Assessments (${assessments.length})`, icon: ClipboardCheck },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-label-md transition ${
+                          active
+                            ? 'bg-brand text-fg-onbrand shadow-sm'
+                            : 'bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
+                        }`}
+                      >
+                        <Icon size={15} aria-hidden />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Button
+                  to={`/analytics?courseId=${selected.id}`}
+                  variant="secondary"
+                  size="small"
+                  icon={BarChart3}
+                >
+                  Course Analytics
+                </Button>
               </div>
 
               {activeTab === 'curriculum' && (
@@ -390,14 +420,6 @@ export default function BackendCoursesPage() {
                   course={selected}
                   assessments={assessments}
                   onRefreshAssessments={() => loadCourseStudio(selected.id)}
-                />
-              )}
-
-              {activeTab === 'trackers' && (
-                <CourseTrackersTab
-                  course={selected}
-                  analytics={analytics}
-                  assessments={assessments}
                 />
               )}
             </>

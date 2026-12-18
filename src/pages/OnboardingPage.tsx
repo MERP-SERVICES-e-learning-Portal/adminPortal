@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check, Copy, Download, ExternalLink, Eye, Plus, Sparkles, Trash2, UserCheck, UserPlus, Users, X,
 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, Select, TextInput, useModal, useToast } from '@/components/ui';
 import { backendApi, type FormFieldDef, type FormSubmissionItem, type RegistrationFormItem } from '@/lib/backendApi';
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
@@ -383,17 +383,18 @@ export default function OnboardingPage() {
                     onChange={(e) => setNewFieldLabel(e.target.value)}
                   />
                 </div>
-                <select
-                  className="rounded-lg border border-line bg-surface px-2.5 py-2 text-body-sm text-fg"
+                <Select
+                  wrapperClassName="w-36"
                   value={newFieldType}
                   onChange={(e) => setNewFieldType(e.target.value as FormFieldDef['type'])}
-                >
-                  <option value="text">Text</option>
-                  <option value="phone">Phone</option>
-                  <option value="date">Date</option>
-                  <option value="textarea">Long Text</option>
-                  <option value="checkbox">Checkbox</option>
-                </select>
+                  options={[
+                    { value: 'text', label: 'Text' },
+                    { value: 'phone', label: 'Phone' },
+                    { value: 'date', label: 'Date' },
+                    { value: 'textarea', label: 'Long Text' },
+                    { value: 'checkbox', label: 'Checkbox' },
+                  ]}
+                />
                 <Button type="button" variant="secondary" icon={Plus} onClick={addField}>
                   Add Field
                 </Button>

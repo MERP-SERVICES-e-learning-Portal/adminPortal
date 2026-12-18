@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ClipboardCheck, Download, Eye, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, TextInput, useModal } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Select, TextInput, useModal } from '@/components/ui';
 import {
   DEFAULT_WORKSPACE_CONFIG,
   PracticalWorkspaceEditor,
@@ -202,40 +202,29 @@ export function CourseAssessmentsTab({
           ) : (
             <form onSubmit={(e) => void handleCreate(e)} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="studio-lesson" className="mb-1.5 block text-caption font-medium text-fg-secondary">
-                    Target Lesson
-                  </label>
-                  <select
-                    id="studio-lesson"
-                    value={lessonId}
-                    onChange={(e) => setLessonId(e.target.value)}
-                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                  >
-                    {lessons.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.moduleTitle} · {l.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="studio-type" className="mb-1.5 block text-caption font-medium text-fg-secondary">
-                    Evaluation Mode
-                  </label>
-                  <select
-                    id="studio-type"
-                    value={type}
-                    onChange={(e) =>
-                      setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')
-                    }
-                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                  >
-                    <option value="CODE_CHALLENGE">CODE CHALLENGE (In-Course Editor)</option>
-                    <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
-                    <option value="QUIZ">QUIZ (Auto-Grade)</option>
-                  </select>
-                </div>
+                <Select
+                  id="studio-lesson"
+                  label="Target Lesson"
+                  value={lessonId}
+                  onChange={(e) => setLessonId(e.target.value)}
+                  options={lessons.map((l) => ({
+                    value: l.id,
+                    label: `${l.moduleTitle} · ${l.title}`,
+                  }))}
+                />
+                <Select
+                  id="studio-type"
+                  label="Evaluation Mode"
+                  value={type}
+                  onChange={(e) =>
+                    setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')
+                  }
+                  options={[
+                    { value: 'CODE_CHALLENGE', label: 'Code Challenge (In-Course Editor)' },
+                    { value: 'ASSIGNMENT', label: 'Assignment (AI Rubric Grader)' },
+                    { value: 'QUIZ', label: 'Quiz (Auto-Grade)' },
+                  ]}
+                />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
