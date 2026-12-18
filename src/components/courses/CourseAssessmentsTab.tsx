@@ -441,15 +441,17 @@ export function CourseAssessmentsTab({
                           tone: sub.grade?.passed ? 'success' : 'highlight',
                         },
                         details: [
-                          { label: 'Submission ID', value: sub.id, mono: true },
                           { label: 'Status', value: sub.status },
                           {
                             label: 'Score',
                             value: sub.grade ? `${sub.grade.score} / ${sub.grade.maxScore}` : 'Pending',
                           },
-                          { label: 'Feedback Log', value: sub.grade?.feedback || 'No feedback recorded.' },
+                          { label: 'Feedback', value: sub.grade?.feedback || 'No feedback recorded.' },
+                          ...Object.entries(sub.answersJson ?? {}).map(([k, v]) => ({
+                            label: k.replace(/_/g, ' '),
+                            value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                          })),
                         ],
-                        rawPayload: JSON.stringify(sub.answersJson ?? {}, null, 2),
                       })
                     }
                   >

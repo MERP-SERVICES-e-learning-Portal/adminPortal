@@ -126,7 +126,6 @@ export function CourseHeroHeader({
               </Badge>
               <Badge tone="brand">{course.category || 'General'}</Badge>
               <Badge tone="neutral">{priceLabel}</Badge>
-              <span className="mono-id text-caption text-fg-secondary">/{course.slug}</span>
             </div>
 
             <h2 className="text-h1 text-fg">{course.title}</h2>

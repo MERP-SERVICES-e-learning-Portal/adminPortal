@@ -53,9 +53,9 @@ export default function FormsBuilderPage({ mode = 'EVENT' }: { mode?: 'EVENT' | 
         message: 'Your form is live and ready to accept submissions.',
         details: [
           { label: 'Title', value: created.title },
-          { label: 'Shareable Link', value: publicUrl, mono: true },
+          { label: 'Status', value: 'Published & ready to share' },
         ],
-        rawPayload: publicUrl,
+        copyLink: { url: publicUrl, label: 'Copy Event Link' },
       });
     },
     onError: (err) =>
@@ -323,14 +323,10 @@ export default function FormsBuilderPage({ mode = 'EVENT' }: { mode?: 'EVENT' | 
                             label: s.status,
                             tone: s.status === 'APPROVED' ? 'success' : s.status === 'REJECTED' ? 'danger' : 'neutral',
                           },
-                          details: [
-                            { label: 'Submission ID', value: s.id, mono: true },
-                            ...Object.entries(s.answersJson ?? {}).map(([k, v]) => ({
-                              label: k.replace(/_/g, ' '),
-                              value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
-                            })),
-                          ],
-                          rawPayload: JSON.stringify(s.answersJson, null, 2),
+                          details: Object.entries(s.answersJson ?? {}).map(([k, v]) => ({
+                            label: k.replace(/_/g, ' '),
+                            value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                          })),
                         })
                       }
                     >

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Copy, Info, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Info, ShieldAlert, XCircle } from 'lucide-react';
 import { Button } from './Button';
 import { Dialog } from './Feedback';
 import { Badge } from './Display';
@@ -30,6 +30,7 @@ export interface ResponseModalOptions {
   details?: ModalDetailItem[];
   rawPayload?: string;
   payloadLabel?: string;
+  copyLink?: { url: string; label?: string };
   actionLabel?: string;
   badge?: string;
 }
@@ -41,6 +42,7 @@ export interface InspectModalOptions {
   details: ModalDetailItem[];
   rawPayload?: string;
   payloadLabel?: string;
+  copyLink?: { url: string; label?: string };
   actionLabel?: string;
 }
 
@@ -219,6 +221,31 @@ export function ModalProvider({ children }: { children: ReactNode }) {
                 </div>
                 {active.options.details && active.options.details.length > 0 && (
                   <DetailGrid details={active.options.details} />
+                )}
+                {active.options.copyLink && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                    <span className="text-body-sm font-medium text-fg">
+                      Your public link is ready to share
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        icon={Copy}
+                        onClick={() => copyPayload(active.options.copyLink!.url)}
+                      >
+                        {copied ? 'Copied!' : active.options.copyLink.label || 'Copy Link'}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="small"
+                        icon={ExternalLink}
+                        onClick={() => window.open(active.options.copyLink!.url, '_blank', 'noopener,noreferrer')}
+                      >
+                        Open
+                      </Button>
+                    </div>
+                  </div>
                 )}
                 {active.options.rawPayload && (
                   <div className="space-y-1.5">

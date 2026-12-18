@@ -37,8 +37,8 @@ export default function ApprovalsPage() {
             : 'The request has been rejected and logged in the audit trail.',
         details: target
           ? [
-              { label: 'Action', value: target.actionType },
-              { label: 'Target ID', value: target.targetResourceId, mono: true },
+              { label: 'Action', value: target.actionType.replace(/_/g, ' ') },
+              { label: 'Requested By', value: target.maker?.fullName || 'Administrator' },
             ]
           : undefined,
       });
@@ -83,10 +83,7 @@ export default function ApprovalsPage() {
               <Card key={item.id} className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="brand">{item.actionType}</Badge>
-                    <span className="text-caption text-fg-tertiary">
-                      Target: <code>{item.targetResourceId}</code>
-                    </span>
+                    <Badge tone="brand">{item.actionType.replace(/_/g, ' ')}</Badge>
                   </div>
                   <p className="text-body-md text-fg">
                     Maker: <span className="font-medium">{item.maker?.fullName || item.makerId}</span>
@@ -153,8 +150,8 @@ export default function ApprovalsPage() {
         {active && (
           <div className="space-y-4">
             <p className="text-body-sm text-fg-secondary">
-              Action: <strong>{active.item.actionType}</strong> · Target:{' '}
-              <code className="mono-id">{active.item.targetResourceId}</code>
+              Action: <strong>{active.item.actionType.replace(/_/g, ' ')}</strong> · Requested by{' '}
+              <strong>{active.item.maker?.fullName || 'Administrator'}</strong>
             </p>
             <TextInput
               label="Decision note"

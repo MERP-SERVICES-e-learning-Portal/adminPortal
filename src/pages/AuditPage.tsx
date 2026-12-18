@@ -33,9 +33,9 @@ export default function AuditPage() {
             <div key={entry.id} className="flex flex-col justify-between gap-2 p-4 sm:flex-row sm:items-center">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand">{entry.action}</Badge>
+                  <Badge tone="brand">{entry.action.replace(/_/g, ' ')}</Badge>
                   <span className="text-caption text-fg-secondary">
-                    {entry.resourceType} · <code>{entry.resourceId}</code>
+                    {entry.resourceType.replace(/_/g, ' ')}
                   </span>
                 </div>
                 <p className="text-caption text-fg-tertiary">

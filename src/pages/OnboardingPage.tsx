@@ -134,10 +134,10 @@ export default function OnboardingPage() {
         message: 'Your standalone onboarding flow has been created and published for applicants.',
         details: [
           { label: 'Flow Title', value: created.title },
-          { label: 'Fields', value: `${created.fieldsJson.length} custom fields` },
-          { label: 'Shareable URL', value: publicUrl, mono: true },
+          { label: 'Fields', value: `${created.fieldsJson.length} intake fields` },
+          { label: 'Status', value: 'Published & ready to share' },
         ],
-        rawPayload: publicUrl,
+        copyLink: { url: publicUrl, label: 'Copy Onboarding Link' },
       });
     },
     onError: (err) => {
@@ -262,11 +262,7 @@ export default function OnboardingPage() {
         label: submission.status,
         tone: submission.status === 'APPROVED' ? 'success' : submission.status === 'REJECTED' ? 'danger' : 'neutral',
       },
-      details: [
-        { label: 'Submission ID', value: submission.id, mono: true },
-        ...answerRows,
-      ],
-      rawPayload: JSON.stringify(submission.answersJson, null, 2),
+      details: answerRows,
     });
   };
 

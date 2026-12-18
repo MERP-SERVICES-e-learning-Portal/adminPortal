@@ -425,8 +425,11 @@ export default function AiGradingPage() {
                               value: sub.grade ? `${sub.grade.score} / ${sub.grade.maxScore}` : 'Pending',
                             },
                             { label: 'AI Feedback', value: sub.grade?.feedback || 'No feedback recorded yet.' },
+                            ...Object.entries(sub.answersJson ?? {}).map(([k, v]) => ({
+                              label: k.replace(/_/g, ' '),
+                              value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                            })),
                           ],
-                          rawPayload: JSON.stringify(sub.answersJson ?? {}, null, 2),
                         })
                       }
                     >

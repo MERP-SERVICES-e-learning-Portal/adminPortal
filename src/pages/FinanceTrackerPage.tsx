@@ -242,14 +242,13 @@ export default function FinanceTrackerPage() {
                     icon={Eye}
                     onClick={() =>
                       void modal.inspect({
-                        title: `Transaction ${o.id.slice(0, 8)}`,
+                        title: `Payment Receipt · ${o.user.fullName}`,
                         subtitle: `${o.course.title} · ${new Date(o.createdAt).toLocaleString()}`,
                         badge: {
                           label: o.status,
                           tone: o.status === 'PAID' ? 'success' : o.status === 'FAILED' ? 'danger' : 'highlight',
                         },
                         details: [
-                          { label: 'Transaction ID', value: o.id, mono: true },
                           { label: 'Learner', value: o.user.fullName },
                           { label: 'Email', value: o.user.email },
                           { label: 'Course', value: o.course.title },

@@ -247,10 +247,9 @@ export default function SurveysPage() {
         details: [
           { label: 'Survey', value: created.title },
           { label: 'Questions', value: `${created.fieldsJson.length}` },
-          { label: 'Share Link', value: publicUrl },
+          { label: 'Status', value: 'Live & ready to share' },
         ],
-        payloadLabel: 'Copy Shareable Link',
-        rawPayload: publicUrl,
+        copyLink: { url: publicUrl, label: 'Copy Survey Link' },
       });
     },
     onError: (err) => {
@@ -465,10 +464,9 @@ export default function SurveysPage() {
         details: [
           { label: 'Course', value: detail.title },
           { label: 'Questions', value: String(courseFields.length) },
-          { label: 'Share Link', value: publicUrl },
+          { label: 'Status', value: 'Live & ready to share' },
         ],
-        payloadLabel: 'Copy Shareable Link',
-        rawPayload: publicUrl,
+        copyLink: { url: publicUrl, label: 'Copy Survey Link' },
       });
     } catch (err) {
       void modal.response({
@@ -508,7 +506,7 @@ export default function SurveysPage() {
         message: 'Learners will automatically receive this course feedback survey and progress update when they reach the milestone.',
         details: [
           { label: 'Trigger Milestone', value: tMeta.label },
-          { label: 'Survey Link', value: surveyLink },
+          { label: 'Delivery', value: 'Automated email with course survey link' },
         ],
       });
     } catch (err) {

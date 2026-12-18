@@ -195,14 +195,12 @@ export default function MailDeliveryPage() {
                       subtitle: `To: ${log.toEmail}`,
                       badge: { label: log.status, tone: MAIL_TONE[log.status] },
                       details: [
-                        { label: 'Log ID', value: log.id, mono: true },
                         { label: 'Recipient', value: log.toEmail },
                         { label: 'Category', value: log.category },
                         { label: 'Created', value: new Date(log.createdAt).toLocaleString() },
                         { label: 'Sent At', value: log.sentAt ? new Date(log.sentAt).toLocaleString() : 'Not sent' },
                         ...(log.errorMessage ? [{ label: 'Delivery Issue', value: log.errorMessage }] : []),
                       ],
-                      rawPayload: log.errorMessage || undefined,
                     })
                   }
                 >

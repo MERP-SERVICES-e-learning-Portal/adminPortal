@@ -361,15 +361,17 @@ export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'asse
                         tone: sub.grade?.passed ? 'success' : 'highlight',
                       },
                       details: [
-                        { label: 'Submission ID', value: sub.id, mono: true },
                         { label: 'Status', value: sub.status },
                         {
                           label: 'Score',
                           value: sub.grade ? `${sub.grade.score} / ${sub.grade.maxScore}` : 'Pending grade',
                         },
                         { label: 'Feedback', value: sub.grade?.feedback || 'No feedback recorded yet.' },
+                        ...Object.entries(sub.answersJson ?? {}).map(([k, v]) => ({
+                          label: k.replace(/_/g, ' '),
+                          value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                        })),
                       ],
-                      rawPayload: JSON.stringify(sub.answersJson ?? {}, null, 2),
                     })
                   }
                 >
