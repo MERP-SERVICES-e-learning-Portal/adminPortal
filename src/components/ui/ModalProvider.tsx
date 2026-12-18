@@ -29,6 +29,7 @@ export interface ResponseModalOptions {
   tone?: ModalTone;
   details?: ModalDetailItem[];
   rawPayload?: string;
+  payloadLabel?: string;
   actionLabel?: string;
   badge?: string;
 }
@@ -39,6 +40,7 @@ export interface InspectModalOptions {
   badge?: { label: string; tone?: 'neutral' | 'brand' | 'success' | 'danger' | 'info' | 'highlight' };
   details: ModalDetailItem[];
   rawPayload?: string;
+  payloadLabel?: string;
   actionLabel?: string;
 }
 
@@ -221,7 +223,9 @@ export function ModalProvider({ children }: { children: ReactNode }) {
                 {active.options.rawPayload && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-caption font-medium text-fg-secondary">Response Details</span>
+                      <span className="text-caption font-medium text-fg-secondary">
+                        {active.options.payloadLabel || 'Additional Details'}
+                      </span>
                       <Button
                         variant="ghost"
                         size="small"

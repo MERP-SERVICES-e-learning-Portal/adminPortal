@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BarChart3, Check, Copy, Download, ExternalLink, Eye, FileUp,
-  GripVertical, MessageSquareQuote, Plus, Star, Trash2, Users, X,
+  ArrowDown, ArrowLeft, ArrowUp, BarChart3, Bot, Check, Copy, Download, ExternalLink, Eye,
+  FileUp, GripVertical, MessageSquareQuote, Plus, Send, Sparkles, Star, Trash2, Users, X,
 } from 'lucide-react';
 import {
   Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
@@ -10,6 +10,9 @@ import {
 } from '@/components/ui';
 import {
   backendApi,
+  type AutomationRuleItem,
+  type BackendCourse,
+  type CourseAnalyticsSummary,
   type FormFieldDef,
   type FormSubmissionItem,
   type RegistrationFormItem,
@@ -104,7 +107,7 @@ export default function SurveysPage() {
   const queryClient = useQueryClient();
   const newQuestionInputRef = useRef<HTMLInputElement>(null);
 
-  const [viewMode, setViewMode] = useState<'list' | 'builder'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'builder' | 'automation'>('list');
   const [title, setTitle] = useState(SURVEY_TEMPLATES[0].title);
   const [description, setDescription] = useState(SURVEY_TEMPLATES[0].description);
   const [fields, setFields] = useState<FormFieldDef[]>(SURVEY_TEMPLATES[0].fields);
@@ -122,6 +125,41 @@ export default function SurveysPage() {
 
   const [selectedSurveyId, setSelectedSurveyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | FormSubmissionItem['status']>('ALL');
+
+  // Course-synced survey & progress automation state
+  const [courses, setCourses] = useState<BackendCourse[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [courseAnalytics, setCourseAnalytics] = useState<CourseAnalyticsSummary | null>(null);
+  const [courseRules, setCourseRules] = useState<AutomationRuleItem[]>([]);
+  const [autoTrigger, setAutoTrigger] = useState('course.completed');
+  const [autoAudience, setAutoAudience] = useState<'ALL_STUDENTS' | 'AT_RISK_LEARNERS'>('ALL_STUDENTS');
+  const [generatingCourseSurvey, setGeneratingCourseSurvey] = useState(false);
+  const [creatingRule, setCreatingRule] = useState(false);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+
+  useEffect(() => {
+    if (viewMode !== 'automation') return;
+    backendApi.admin
+      .listOrgCourses({ page: 1, limit: 50 })
+      .then((res) => {
+        setCourses(res.items);
+        if (res.items[0]) {
+          setSelectedCourseId((prev) => prev || res.items[0].id);
+        }
+      })
+      .catch(() => setCourses([]));
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== 'automation' || !selectedCourseId) return;
+    Promise.all([
+      backendApi.analytics.getCourseAnalytics(selectedCourseId).catch(() => null),
+      backendApi.automation.listRules(selectedCourseId).catch(() => []),
+    ]).then(([analytics, rules]) => {
+      setCourseAnalytics(analytics);
+      setCourseRules(rules);
+    });
+  }, [viewMode, selectedCourseId]);
 
   const { data: formsData, isFetching } = useQuery({
     queryKey: ['forms'],
@@ -199,6 +237,7 @@ export default function SurveysPage() {
           { label: 'Questions', value: `${created.fieldsJson.length}` },
           { label: 'Share Link', value: publicUrl },
         ],
+        payloadLabel: 'Copy Shareable Link',
         rawPayload: publicUrl,
       });
     },
@@ -359,6 +398,161 @@ export default function SurveysPage() {
     }
   };
 
+  const handleAutoGenerateCourseSurvey = async () => {
+    const baseCourse = courses.find((c) => c.id === selectedCourseId);
+    if (!baseCourse) return;
+    setGeneratingCourseSurvey(true);
+    try {
+      const detail = await backendApi.courses.getById(baseCourse.id).catch(() => baseCourse);
+      const moduleNames = (detail.modules ?? []).slice(0, 3).map((m) => m.title);
+      const courseFields: FormFieldDef[] = [
+        {
+          id: 'course_overall_rating',
+          label: `How would you rate "${detail.title}" overall?`,
+          type: 'select',
+          options: RATING_SCALE,
+          required: true,
+        },
+        ...moduleNames.map((modTitle, idx) => ({
+          id: `module_clarity_${idx + 1}`,
+          label: `How clear was "${modTitle}"?`,
+          type: 'select' as const,
+          options: ['Very Clear', 'Clear', 'Needs More Examples', 'Too Fast'],
+          required: true,
+        })),
+        {
+          id: 'practical_confidence',
+          label: 'Do you feel confident applying what you learned?',
+          type: 'checkbox',
+          required: false,
+        },
+        {
+          id: 'course_content_feedback',
+          label: 'What specific part of the course content should we improve?',
+          type: 'textarea',
+          required: false,
+        },
+      ];
+
+      const created = await backendApi.forms.create({
+        title: `${detail.title} — Course Content Feedback`,
+        type: 'SURVEY',
+        description: `Automated learner feedback survey for ${detail.title} (${detail.category}).`,
+        fields: courseFields,
+        isPublished: true,
+      });
+
+      setSelectedSurveyId(created.id);
+      void queryClient.invalidateQueries({ queryKey: ['forms'] });
+      const publicUrl = `${window.location.origin}/f/${created.slug}`;
+      void modal.response({
+        tone: 'success',
+        badge: 'Course Survey Generated',
+        title: 'Course-Synced Survey Live',
+        message: `Auto-generated ${courseFields.length} structured questions tailored to "${detail.title}" and its curriculum modules.`,
+        details: [
+          { label: 'Course', value: detail.title },
+          { label: 'Questions', value: String(courseFields.length) },
+          { label: 'Share Link', value: publicUrl },
+        ],
+        payloadLabel: 'Copy Shareable Link',
+        rawPayload: publicUrl,
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Auto-Generation Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to generate course survey.',
+      });
+    } finally {
+      setGeneratingCourseSurvey(false);
+    }
+  };
+
+  const handleActivateProgressAutomation = async () => {
+    if (!selectedCourseId) return;
+    setCreatingRule(true);
+    try {
+      const surveyLink = activeSurvey
+        ? `${window.location.origin}/f/${activeSurvey.slug}`
+        : `${window.location.origin}/surveys`;
+      await backendApi.automation.createRule(selectedCourseId, {
+        trigger: autoTrigger,
+        actionType: 'SEND_SURVEY_FEEDBACK',
+        configJson: {
+          surveyId: activeSurvey?.id ?? null,
+          surveyUrl: surveyLink,
+          includeProgressFeedback: true,
+        },
+      });
+      const updated = await backendApi.automation.listRules(selectedCourseId).catch(() => []);
+      setCourseRules(updated);
+      void modal.response({
+        tone: 'success',
+        badge: 'Automation Active',
+        title: 'Progress Survey Automation Enabled',
+        message: 'Learners will automatically receive this course feedback survey and progress update when they reach the milestone.',
+        details: [
+          { label: 'Trigger Milestone', value: autoTrigger },
+          { label: 'Survey Link', value: surveyLink },
+        ],
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Automation Setup Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to save progress automation rule.',
+      });
+    } finally {
+      setCreatingRule(false);
+    }
+  };
+
+  const handleDispatchCourseFeedback = async () => {
+    const course = courses.find((c) => c.id === selectedCourseId);
+    if (!course || !activeSurvey) return;
+    const publicUrl = `${window.location.origin}/f/${activeSurvey.slug}`;
+
+    const ok = await modal.confirm({
+      tone: 'primary',
+      badge: 'Learner Feedback Dispatch',
+      title: 'Send Course Survey & Progress Check-In?',
+      message: 'This will email the selected learner group with their course feedback survey link.',
+      confirmLabel: 'Send Now',
+      details: [
+        { label: 'Course', value: course.title },
+        { label: 'Survey', value: activeSurvey.title },
+        { label: 'Audience', value: autoAudience === 'AT_RISK_LEARNERS' ? 'At-Risk Learners' : 'All Active Learners' },
+      ],
+    });
+    if (!ok) return;
+
+    setSendingFeedback(true);
+    try {
+      const campaign = await backendApi.marketing.createCampaign({
+        title: `Course Feedback: ${course.title}`,
+        subject: `Share your feedback on ${course.title}`,
+        bodyHtml: `<p>Hi {{name}},</p><p>We’d love your feedback on <strong>${course.title}</strong> as you progress through the modules.</p><p><a href="${publicUrl}">Complete the 2-minute Course Survey</a></p>`,
+        audienceType: autoAudience,
+      });
+      const sent = await backendApi.marketing.sendCampaign(campaign.id);
+      void modal.response({
+        tone: 'success',
+        badge: 'Dispatched',
+        title: 'Feedback Survey Sent to Learners',
+        message: `Your course survey email has been queued for ${sent.sentCount} / ${sent.totalRecipients} learner(s).`,
+      });
+    } catch (err) {
+      void modal.response({
+        tone: 'danger',
+        title: 'Dispatch Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to send survey email.',
+      });
+    } finally {
+      setSendingFeedback(false);
+    }
+  };
+
   const handleDecideResponse = async (
     sub: FormSubmissionItem,
     status: 'APPROVED' | 'REJECTED',
@@ -375,6 +569,171 @@ export default function SurveysPage() {
       });
     }
   };
+
+  if (viewMode === 'automation') {
+    const selectedCourse = courses.find((c) => c.id === selectedCourseId) ?? null;
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Course Survey & Progress Automation"
+          description="Monitor learner progress by course, auto-generate curriculum-aligned surveys, and automate feedback delivery."
+          actions={
+            <Button variant="secondary" icon={ArrowLeft} onClick={() => setViewMode('list')}>
+              Back to Surveys
+            </Button>
+          }
+        />
+
+        <Card className="p-5 sm:p-6">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+            <Select
+              label="Select Course to Monitor & Sync"
+              value={selectedCourseId}
+              onChange={(e) => setSelectedCourseId(e.target.value)}
+              options={
+                courses.length > 0
+                  ? courses.map((c) => ({ value: c.id, label: `${c.title} (${c.status})` }))
+                  : [{ value: '', label: 'No courses available' }]
+              }
+            />
+            <Button
+              icon={Sparkles}
+              loading={generatingCourseSurvey}
+              disabled={!selectedCourseId}
+              onClick={() => void handleAutoGenerateCourseSurvey()}
+            >
+              Auto-Generate Course Survey
+            </Button>
+          </div>
+        </Card>
+
+        {selectedCourse && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card className="p-4">
+              <div className="text-caption text-fg-secondary">Enrolled Learners</div>
+              <p className="mt-2 text-kpi tabular text-fg">{courseAnalytics?.totalEnrollments ?? 0}</p>
+              <p className="mt-0.5 text-caption text-fg-secondary">
+                {courseAnalytics?.activeLast7Days ?? 0} active last 7 days
+              </p>
+            </Card>
+            <Card className="p-4">
+              <div className="text-caption text-fg-secondary">Average Progress</div>
+              <p className="mt-2 text-kpi tabular text-fg">{courseAnalytics?.averageProgressPct ?? 0}%</p>
+              <div className="mt-2">
+                <ProgressBar value={courseAnalytics?.averageProgressPct ?? 0} />
+              </div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-caption text-fg-secondary">Completion Rate</div>
+              <p className="mt-2 text-kpi tabular text-fg">{courseAnalytics?.completionRatePct ?? 0}%</p>
+              <p className="mt-0.5 text-caption text-fg-secondary">
+                {courseAnalytics?.completedCount ?? 0} completed
+              </p>
+            </Card>
+            <Card className="p-4">
+              <div className="text-caption text-fg-secondary">Active Automation Rules</div>
+              <p className="mt-2 text-kpi tabular text-fg">
+                {courseRules.filter((r) => r.isActive).length}
+              </p>
+              <p className="mt-0.5 text-caption text-fg-secondary">{courseRules.length} total rules</p>
+            </Card>
+          </div>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-center gap-2">
+              <Bot size={18} className="text-fg-brand" aria-hidden />
+              <h2 className="text-title-lg text-fg">Progress Milestone Triggers</h2>
+            </div>
+            <p className="text-body-sm text-fg-secondary">
+              Automatically send a course feedback survey &amp; progress check-in when learners reach a milestone.
+            </p>
+            <Select
+              label="Milestone Trigger"
+              value={autoTrigger}
+              onChange={(e) => setAutoTrigger(e.target.value)}
+              options={[
+                { value: 'course.completed', label: 'When Learner Completes Course (100%)' },
+                { value: 'enrollment.progress_50', label: 'When Learner Reaches 50% Progress' },
+                { value: 'module.completed', label: 'After Each Module Completion' },
+                { value: 'engagement.at_risk', label: 'When Learner Becomes Inactive / At-Risk' },
+              ]}
+            />
+            <Button
+              icon={Bot}
+              loading={creatingRule}
+              disabled={!selectedCourseId}
+              onClick={() => void handleActivateProgressAutomation()}
+            >
+              Activate Progress Automation
+            </Button>
+
+            {courseRules.length > 0 && (
+              <div className="divide-y divide-line border-t border-line pt-3">
+                {courseRules.map((rule) => (
+                  <div key={rule.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="text-body-sm font-medium text-fg">{rule.trigger}</div>
+                      <div className="text-caption text-fg-secondary">{rule.actionType}</div>
+                    </div>
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      onClick={async () => {
+                        await backendApi.automation.toggleRule(rule.id, !rule.isActive);
+                        const updated = await backendApi.automation.listRules(selectedCourseId).catch(() => []);
+                        setCourseRules(updated);
+                        toast(rule.isActive ? 'Automation paused' : 'Automation enabled');
+                      }}
+                    >
+                      {rule.isActive ? 'Disable' : 'Enable'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-center gap-2">
+              <Send size={18} className="text-fg-success" aria-hidden />
+              <h2 className="text-title-lg text-fg">Send Course Feedback Now</h2>
+            </div>
+            <p className="text-body-sm text-fg-secondary">
+              Immediately email learners in this course with the active feedback survey link.
+            </p>
+            <Select
+              label="Target Learner Group"
+              value={autoAudience}
+              onChange={(e) => setAutoAudience(e.target.value as 'ALL_STUDENTS' | 'AT_RISK_LEARNERS')}
+              options={[
+                { value: 'ALL_STUDENTS', label: 'All Enrolled Learners' },
+                { value: 'AT_RISK_LEARNERS', label: 'Inactive / At-Risk Learners' },
+              ]}
+            />
+            {activeSurvey ? (
+              <div className="rounded-lg border border-line bg-surface p-3 text-caption text-fg-secondary">
+                Attached Survey: <strong className="text-fg">{activeSurvey.title}</strong>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-line bg-surface p-3 text-caption text-fg-secondary">
+                Click <strong>Auto-Generate Course Survey</strong> above first to attach a course survey.
+              </div>
+            )}
+            <Button
+              icon={Send}
+              loading={sendingFeedback}
+              disabled={!selectedCourseId || !activeSurvey}
+              onClick={() => void handleDispatchCourseFeedback()}
+            >
+              Send Survey to Learners
+            </Button>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   if (viewMode === 'builder') {
     return (
@@ -736,6 +1095,13 @@ export default function SurveysPage() {
                 }}
               />
             </label>
+            <Button
+              variant="secondary"
+              icon={Bot}
+              onClick={() => setViewMode('automation')}
+            >
+              Course Automation
+            </Button>
             <Button
               icon={Plus}
               onClick={() => {
