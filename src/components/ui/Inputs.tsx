@@ -59,11 +59,18 @@ export function Select({ label, helper, options, wrapperClassName, id: idProp, c
   const auto = useId(); const id = idProp || auto;
   return (
     <FieldShell label={label} helper={helper} id={id} className={wrapperClassName}>
-      <div data-ds="Select" className={cn(fieldBase, 'relative flex h-10 items-center')}>
-        <select id={id} className={cn('h-full w-full appearance-none bg-transparent pl-3 pr-9 outline-none', className)} {...rest}>
+      <div data-ds="Select" className={cn(fieldBase, 'relative flex h-10 items-center overflow-hidden')}>
+        <select
+          id={id}
+          className={cn(
+            'h-full w-full cursor-pointer appearance-none bg-transparent pl-3 pr-10 text-body-sm font-medium text-fg outline-none',
+            className,
+          )}
+          {...rest}
+        >
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-        <ChevronDown size={16} className="pointer-events-none absolute right-3 text-icon-secondary" aria-hidden />
+        <ChevronDown size={16} className="pointer-events-none absolute right-3 text-icon-secondary transition-colors" aria-hidden />
       </div>
     </FieldShell>
   );

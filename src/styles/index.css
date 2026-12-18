@@ -11,9 +11,6 @@
     font-feature-settings: 'cv11', 'ss01';
     -webkit-tap-highlight-color: transparent;
   }
-  h1, h2, h3, .text-h1, .text-h2, .text-h3, .text-kpi, .text-display-lg, .text-display-xl {
-    @apply font-display;
-  }
   * { border-color: var(--color-border-default); }
   :focus-visible { outline: none; box-shadow: var(--focus-ring); }
   dialog:modal { overscroll-behavior: contain; }

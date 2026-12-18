@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Database, Download, KeyRound, Plus, Trash2, Webhook } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
@@ -15,6 +15,7 @@ function formatBytes(bytes: number): string {
 
 export default function PlatformOpsPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [backupPage, setBackupPage] = useState(1);
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -51,7 +52,7 @@ export default function PlatformOpsPage() {
   const backupMutation = useMutation({
     mutationFn: () => backendApi.platformOps.triggerBackup(),
     onSuccess: () => {
-      toast('PostgreSQL S3 backup completed and SHA-256 verified');
+      toast('Cloud backup completed and verified');
       void queryClient.invalidateQueries({ queryKey: ['platform'] });
     },
     onError: (err) => toast(err instanceof ApiError ? err.message : 'Backup failed', 'danger'),
@@ -106,7 +107,7 @@ export default function PlatformOpsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Platform Infrastructure, Backups & Developer Ops"
-        description="Live PostgreSQL/Redis/S3 telemetry, automated SHA-256 S3 backups, HMAC-signed webhooks, scoped API keys, and live learner presence."
+        description="Live system health, automated 30-day backups, connected app notifications, access keys, and live learner presence."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => void refetchTelemetry()}>
@@ -117,7 +118,7 @@ export default function PlatformOpsPage() {
               loading={backupMutation.isPending}
               onClick={() => backupMutation.mutate()}
             >
-              Run S3 Backup Now
+              Run Backup Now
             </Button>
           </div>
         }
@@ -174,12 +175,12 @@ export default function PlatformOpsPage() {
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <Database size={18} className="text-accent-blue" />
-          <h2 className="text-title-sm font-semibold">Automated S3 Backups (30-Day Retention)</h2>
+          <h2 className="text-title-sm font-semibold">Automated Backups (30-Day Retention)</h2>
         </div>
         {backups.length === 0 && !backupsLoading ? (
           <EmptyState
             icon={Database}
-            title="No S3 backups recorded yet"
+            title="No backups recorded yet"
             description="Trigger an on-demand backup or wait for the scheduled nightly worker."
           />
         ) : (
@@ -272,12 +273,31 @@ export default function PlatformOpsPage() {
                 <Button
                   variant="secondary"
                   icon={Trash2}
-                  onClick={() =>
-                    void backendApi.platformOps.deleteWebhook(w.id).then(() => {
+                  onClick={async () => {
+                    const ok = await modal.confirm({
+                      tone: 'danger',
+                      badge: 'Destructive Action',
+                      title: 'Remove Webhook Endpoint?',
+                      message: 'Events will no longer be delivered to this endpoint.',
+                      confirmLabel: 'Remove Webhook',
+                      details: [
+                        { label: 'URL', value: w.url, mono: true },
+                        { label: 'Events', value: w.events.join(', ') },
+                      ],
+                    });
+                    if (!ok) return;
+                    try {
+                      await backendApi.platformOps.deleteWebhook(w.id);
                       toast('Webhook removed');
                       void queryClient.invalidateQueries({ queryKey: ['platform', 'webhooks'] });
-                    })
-                  }
+                    } catch (err) {
+                      void modal.response({
+                        tone: 'danger',
+                        title: 'Removal Failed',
+                        message: err instanceof ApiError ? err.message : 'Unable to remove webhook.',
+                      });
+                    }
+                  }}
                 >
                   Delete
                 </Button>

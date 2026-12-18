@@ -1,4 +1,4 @@
-.PHONY: help install dev build preview typecheck test check docker-dev docker-prod docker-build docker-down k8s-render k8s-apply k8s-status clean
+.PHONY: help install dev build preview typecheck test check docker-dev docker-dev-build docker-restart docker-logs docker-prod docker-build docker-down k8s-render k8s-apply k8s-status clean
 
 IMAGE_NAME ?= ghcr.io/samabim-1/merp-admin-portal
 IMAGE_TAG  ?= latest
@@ -27,8 +27,17 @@ test: ## Run unit test suite
 
 check: test typecheck build ## Run all quality checks (test, typecheck, build)
 
-docker-dev: ## Start containerized dev environment with HMR
-	docker compose --profile dev up --build
+docker-dev: ## Start containerized dev environment with live HMR
+	docker compose --profile dev up
+
+docker-dev-build: ## Rebuild dev container (use after package.json changes)
+	docker compose --profile dev up --build --force-recreate
+
+docker-restart: ## Restart dev container (picks up config changes)
+	docker compose --profile dev restart dev
+
+docker-logs: ## Tail dev container logs
+	docker compose --profile dev logs -f dev
 
 docker-build: ## Build production non-root Docker image
 	docker build -t $(IMAGE_NAME):$(IMAGE_TAG) .

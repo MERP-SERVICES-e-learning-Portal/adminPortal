@@ -2,51 +2,49 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BarChart3, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck, CreditCard, Database, FileCheck2, FolderKanban,
-  LayoutDashboard, LogOut, Mail, Megaphone, Menu as MenuIcon, ScrollText, ShieldCheck, UserCheck, User as UserIcon, Users, X,
+  AlertTriangle, Award, BarChart3, BellRing, BookOpen, Bot, CalendarDays, ChevronRight, ClipboardCheck,
+  Database, FileCheck2, FolderKanban, Landmark, LayoutDashboard, LogOut, Mail, Megaphone,
+  Menu as MenuIcon, MessageSquareQuote, ScrollText, ShieldCheck, Sparkles, Tag, User as UserIcon, UserPlus,
+  Users, X,
 } from 'lucide-react';
 import {
-  AdminFooter, AppShell, Avatar, Badge, Button, IconButton, Logo, Menu, NavItem, NavSection,
-  Sidebar, ThemeToggle, TopBar, useSidebar, useToast,
+  AdminFooter, AppShell, Avatar, Badge, Button, Dialog, IconButton, Logo, Menu, NavItem, NavSection,
+  Sidebar, TextInput, ThemeToggle, TopBar, useSidebar, useToast,
 } from '@/components/ui';
 import { focusables, useFocusTrap } from '@/lib/a11y';
 import { backendApi } from '@/lib/backendApi';
-import { getRolePolicy, isPortalRole, type Permission } from '@/lib/rbac';
 import { useEventStream } from '@/lib/useEventStream';
+import { useIdleLogout } from '@/lib/useIdleLogout';
 import { useAuth } from '@/store/AuthContext';
 
-export interface AdminNavEntry {
-  to: string;
-  icon: typeof LayoutDashboard;
-  label: string;
-  end?: boolean;
-  permission?: Permission;
-}
-
-export const ADMIN_NAV: AdminNavEntry[] = [
+export const ADMIN_NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/reports', icon: BarChart3, label: 'Reports', permission: 'reports:read' },
-  { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing', permission: 'marketing:manage' },
-  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', permission: 'mail:ops' },
-  { to: '/engagement', icon: BellRing, label: 'Engagement', permission: 'engagement:manage' },
-  { to: '/event-forms', icon: CalendarDays, label: 'Event Forms', permission: 'forms:manage' },
-  { to: '/onboarding-forms', icon: UserCheck, label: 'Onboarding Forms', permission: 'forms:manage' },
-  { to: '/courses', icon: BookOpen, label: 'Courses', permission: 'courses:read' },
-  { to: '/storage', icon: FolderKanban, label: 'Document Storage', permission: 'storage:manage' },
-  { to: '/assignments', icon: ClipboardCheck, label: 'Assignments', permission: 'assessments:manage' },
-  { to: '/students', icon: Users, label: 'Learners', permission: 'students:read' },
-  { to: '/certificates', icon: Award, label: 'Certificates', permission: 'certificates:read' },
-  { to: '/commerce', icon: CreditCard, label: 'Sales & Orders', permission: 'commerce:read' },
-  { to: '/verifications', icon: FileCheck2, label: 'Identity Checks', permission: 'kyc:review' },
-  { to: '/approvals', icon: ShieldCheck, label: 'Approvals', permission: 'approvals:decide' },
-  { to: '/automation', icon: Bot, label: 'Automations', permission: 'automation:manage' },
-  { to: '/platform', icon: Database, label: 'System Health', permission: 'platform:ops' },
-  { to: '/audit', icon: ScrollText, label: 'Activity Log', permission: 'audit:read' },
+  { to: '/onboarding', icon: UserPlus, label: 'Onboarding' },
+  { to: '/email-marketing', icon: Megaphone, label: 'Email Marketing' },
+  { to: '/engagement', icon: BellRing, label: 'Engagement Tracker' },
+  { to: '/analytics', icon: BarChart3, label: 'Course Analytics' },
+  { to: '/mail-delivery', icon: Mail, label: 'Mail Delivery', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/forms', icon: CalendarDays, label: 'Events' },
+  { to: '/surveys', icon: MessageSquareQuote, label: 'Surveys' },
+  { to: '/courses', icon: BookOpen, label: 'Courses' },
+  { to: '/storage', icon: FolderKanban, label: 'Document Storage' },
+  { to: '/assignments', icon: ClipboardCheck, label: 'Assessments' },
+  { to: '/ai-grading', icon: Sparkles, label: 'AI Grading' },
+  { to: '/students', icon: Users, label: 'Learners', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/certificates', icon: Award, label: 'Certificates', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/finance', icon: Landmark, label: 'Finance Tracker', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/coupons', icon: Tag, label: 'Coupons & Promos', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/verifications', icon: FileCheck2, label: 'KYC Verifications', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/approvals', icon: ShieldCheck, label: 'Approvals', roles: ['SUPER_ADMIN'] },
+  { to: '/automation', icon: Bot, label: 'Automation' },
+  { to: '/dlq', icon: AlertTriangle, label: 'Failed Jobs', roles: ['ORG_ADMIN', 'SUPER_ADMIN'] },
+  { to: '/platform', icon: Database, label: 'Platform Ops', roles: ['SUPER_ADMIN'] },
+  { to: '/audit', icon: ScrollText, label: 'Audit Log', roles: ['SUPER_ADMIN'] },
 ];
 
 export function useAdminNav() {
-  const { can } = useAuth();
-  return ADMIN_NAV.filter((n) => !n.permission || can(n.permission));
+  const { user } = useAuth();
+  return ADMIN_NAV.filter((n) => !n.roles || (user && n.roles.includes(user.role)));
 }
 
 export function AdminDrawerTrigger() {
@@ -153,19 +151,41 @@ const SignOutModalCtx = createContext<() => void>(() => {});
 export const useSignOutPrompt = () => useContext(SignOutModalCtx);
 
 export default function AdminShell() {
-  const { user, logout, can } = useAuth();
+  const { user, logout } = useAuth();
   const { collapsed } = useSidebar();
-  const { pathname } = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
-  const signOutDialogRef = useRef<HTMLDialogElement>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
   const name = user?.fullName || 'Administrator';
-  const policy = getRolePolicy(user?.role);
   const nav = useAdminNav();
 
-  useEventStream(Boolean(user && isPortalRole(user.role)), (evt) => {
-    toast(`Updated: ${evt.type.toLowerCase().replace(/_/g, ' ')}`, 'neutral');
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdQuery('');
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEventStream(Boolean(user), (evt) => {
+    toast(`Live sync: ${evt.type}`, 'neutral');
   });
+
+  const { warningSecondsLeft, staySignedIn } = useIdleLogout(
+    Boolean(user),
+    async () => {
+      await logout();
+      toast('Signed out due to inactivity', 'neutral');
+      navigate('/login?reason=idle', { replace: true });
+    },
+    () => backendApi.auth.me().then(() => undefined).catch(() => undefined),
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -176,9 +196,31 @@ export default function AdminShell() {
     return () => clearInterval(id);
   }, [user]);
 
-  const openSignOut = () => signOutDialogRef.current?.showModal();
+  const groups: [string, typeof nav][] = [
+    ['Overview', nav.filter((n) => n.to === '/')],
+    [
+      'Onboarding & Growth',
+      nav.filter((n) =>
+        ['/onboarding', '/email-marketing', '/engagement', '/analytics', '/mail-delivery', '/forms', '/surveys'].includes(n.to),
+      ),
+    ],
+    [
+      'Learning & Content',
+      nav.filter((n) => ['/courses', '/storage', '/assignments', '/ai-grading', '/students', '/certificates'].includes(n.to)),
+    ],
+    [
+      'Account & Finance',
+      nav.filter((n) => ['/finance', '/coupons'].includes(n.to)),
+    ],
+    [
+      'Governance & Platform',
+      nav.filter((n) => ['/verifications', '/approvals', '/automation', '/dlq', '/platform', '/audit'].includes(n.to)),
+    ],
+  ];
+
+  const openSignOut = () => setSignOutOpen(true);
   const confirmLogout = async () => {
-    signOutDialogRef.current?.close();
+    setSignOutOpen(false);
     await logout();
     toast('You’ve been signed out', 'neutral');
     navigate('/login');
@@ -190,24 +232,21 @@ export default function AdminShell() {
         footer={<AdminFooter />}
         sidebar={
           <Sidebar logoTo="/" footer={<SidebarAccountFooter name={name} onLogout={openSignOut} />}>
-            <NavSection>
-              {nav.map((n) => (
-                <NavItem key={n.to} {...n} />
-              ))}
-            </NavSection>
+            {groups.map(([label, items]) =>
+              items.length > 0 ? (
+                <NavSection key={label} label={label}>
+                  {items.map((n) => (
+                    <NavItem key={n.to} {...n} />
+                  ))}
+                </NavSection>
+              ) : null,
+            )}
           </Sidebar>
         }
       >
         <TopBar
-          title={policy.scopeLabel}
-          crumbs={[
-            {
-              label: can('dashboard:platform')
-                ? 'Platform Administration'
-                : user?.organization?.name || 'Organization Workspace',
-              to: '/',
-            },
-          ]}
+          title="MERP Portal"
+          crumbs={[{ label: user?.organization?.name || 'Organization', to: '/' }]}
           leading={
             <div className="flex items-center gap-2">
               <AdminDrawerTrigger />
@@ -216,8 +255,8 @@ export default function AdminShell() {
           }
           actions={
             <>
-              <Badge tone={policy.badgeTone} dot className="max-xl:hidden">
-                {policy.label}
+              <Badge tone="brand" dot className="max-xl:hidden">
+                {user?.role || 'PORTAL'}
               </Badge>
               <ThemeToggle variant="icon" />
               <Menu
@@ -243,34 +282,92 @@ export default function AdminShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="w-full max-w-[1600px] px-4 py-8 outline-none focus-visible:shadow-none md:px-8 lg:px-10"
+          className="min-w-0 w-full max-w-[1600px] overflow-x-hidden px-4 py-6 outline-none focus-visible:shadow-none md:px-6 lg:px-8"
         >
-          <div key={pathname} className="animate-fade-up">
-            <Outlet />
-          </div>
+          <Outlet />
         </main>
       </AppShell>
 
-      <dialog
-        ref={signOutDialogRef}
-        aria-labelledby="signout-title"
-        className="w-full max-w-sm rounded-xl border border-line bg-canvas p-6 text-fg shadow-overlay backdrop:bg-scrim"
+      <Dialog
+        open={warningSecondsLeft !== null}
+        onClose={staySignedIn}
+        title="Session Expiring Soon"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => void confirmLogout()}>
+              Sign out now
+            </Button>
+            <Button variant="primary" onClick={staySignedIn}>
+              Stay signed in
+            </Button>
+          </>
+        }
       >
-        <h1 id="signout-title" className="text-title-md font-semibold">
-          Sign out?
-        </h1>
-        <p className="mt-1 text-body-sm text-fg-secondary">
-          Your current session token will be revoked on the server.
+        <p className="text-body-md text-fg-secondary">
+          For your security, you will be automatically signed out in{' '}
+          <strong className="text-fg">{warningSecondsLeft ?? 0}s</strong> due to inactivity.
         </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => signOutDialogRef.current?.close()}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={() => void confirmLogout()}>
-            Sign out
-          </Button>
+      </Dialog>
+
+      <Dialog
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        title="Quick Jump (⌘K)"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <TextInput
+            label=""
+            placeholder="Type a page name (e.g. Marketing, Forms, Storage)..."
+            value={cmdQuery}
+            onChange={(e) => setCmdQuery(e.target.value)}
+            autoFocus
+          />
+          <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+            {nav
+              .filter((item) => item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()))
+              .map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.to}
+                    type="button"
+                    onClick={() => {
+                      setCmdOpen(false);
+                      navigate(item.to);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-body-sm text-fg transition hover:bg-surface-2"
+                  >
+                    <Icon size={16} className="text-fg-secondary" />
+                    <span className="font-medium">{item.label}</span>
+                  </button>
+                );
+              })}
+          </div>
         </div>
-      </dialog>
+      </Dialog>
+
+      <Dialog
+        open={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        title="Sign out?"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSignOutOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void confirmLogout()}>
+              Sign out
+            </Button>
+          </>
+        }
+      >
+        <p className="text-body-md text-fg-secondary">
+          Your current session token will be revoked on the server and you will be returned to the sign-in screen.
+        </p>
+      </Dialog>
     </SignOutModalCtx.Provider>
   );
 }

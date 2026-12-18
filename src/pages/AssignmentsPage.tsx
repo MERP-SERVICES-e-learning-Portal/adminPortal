@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Plus, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { ClipboardCheck, Download, Eye, Plus, Sparkles } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, Select, TextInput, useModal, useToast } from '@/components/ui';
+import {
+  DEFAULT_WORKSPACE_CONFIG,
+  PracticalWorkspaceEditor,
+  type PracticalWorkspaceConfig,
+} from '@/components/courses/PracticalWorkspaceEditor';
 import {
   backendApi,
   type AssessmentItem,
   type BackendCourse,
   type SubmissionItem,
 } from '@/lib/backendApi';
+import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
-export default function AssignmentsPage() {
+export default function AssignmentsPage({ mode = 'assessments' }: { mode?: 'assessments' | 'ai-grading' }) {
   const toast = useToast();
+  const modal = useModal();
+  const isAiGrading = mode === 'ai-grading';
   const [courses, setCourses] = useState<BackendCourse[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
@@ -21,9 +29,10 @@ export default function AssignmentsPage() {
   // Create Assessment form
   const [lessonId, setLessonId] = useState('');
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT'>('QUIZ');
+  const [type, setType] = useState<'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE'>('CODE_CHALLENGE');
   const [questionPrompt, setQuestionPrompt] = useState('');
   const [correctAnswer, setCorrectAnswer] = useState('');
+  const [workspaceConfig, setWorkspaceConfig] = useState<PracticalWorkspaceConfig>(DEFAULT_WORKSPACE_CONFIG);
   const [creating, setCreating] = useState(false);
 
   const loadCourses = useCallback(async () => {
@@ -86,10 +95,19 @@ export default function AssignmentsPage() {
     setGeneratingAi(true);
     try {
       await backendApi.assessments.aiGenerate(lessonId);
-      toast('AI Mastery Quiz generated and saved');
       await loadAssessments(selectedCourseId);
+      void modal.response({
+        tone: 'success',
+        badge: 'AI Generated',
+        title: '5-Question Mastery Quiz Ready',
+        message: 'The AI-authored quiz has been generated from the lesson content and saved.',
+      });
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'AI quiz generation failed', 'danger');
+      void modal.response({
+        tone: 'danger',
+        title: 'AI Quiz Generation Failed',
+        message: err instanceof ApiError ? err.message : 'Unable to generate AI quiz.',
+      });
     } finally {
       setGeneratingAi(false);
     }
@@ -104,6 +122,10 @@ export default function AssignmentsPage() {
         title: title.trim(),
         type,
         passingScore: 70,
+        rubricJson:
+          type !== 'QUIZ'
+            ? { criteria: workspaceConfig.rubricCriteria, workspace: workspaceConfig }
+            : undefined,
         questions: [
           {
             prompt: questionPrompt.trim(),
@@ -112,11 +134,16 @@ export default function AssignmentsPage() {
           },
         ],
       });
-      toast('Assessment created');
       setTitle('');
       setQuestionPrompt('');
       setCorrectAnswer('');
       await loadAssessments(selectedCourseId);
+      void modal.response({
+        tone: 'success',
+        badge: type,
+        title: 'Assessment Synced',
+        message: 'Assessment and practical workspace have been saved to the course lesson.',
+      });
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Failed to create assessment', 'danger');
     } finally {
@@ -127,8 +154,12 @@ export default function AssignmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Assessments & AI Grading"
-        description="Author auto-graded quizzes or AI rubric assignments and review learner submissions."
+        title={isAiGrading ? 'AI Grading Studio' : 'Assessments'}
+        description={
+          isAiGrading
+            ? 'Generate AI mastery quizzes from lesson content and inspect AI-graded rubric evaluations.'
+            : 'Author quizzes and assignments across courses and review learner submissions.'
+        }
         actions={
           <Button variant="secondary" onClick={() => void loadCourses()} loading={loading}>
             Refresh
@@ -137,76 +168,56 @@ export default function AssignmentsPage() {
       />
 
       {courses.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          <select
+        <div className="grid gap-3 md:grid-cols-2">
+          <Select
             aria-label="Select course"
+            label="Course"
             value={selectedCourseId}
             onChange={(e) => {
               setSelectedCourseId(e.target.value);
               const firstL = courses.find((c) => c.id === e.target.value)?.modules?.[0]?.lessons?.[0]?.id || '';
               setLessonId(firstL);
             }}
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-          >
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title} ({c.status})
-              </option>
-            ))}
-          </select>
+            options={courses.map((c) => ({ value: c.id, label: `${c.title} (${c.status})` }))}
+          />
 
           {assessments.length > 0 && (
-            <select
+            <Select
               aria-label="Select assessment"
+              label="Assessment"
               value={selectedAssessmentId}
               onChange={(e) => setSelectedAssessmentId(e.target.value)}
-              className="rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-            >
-              {assessments.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.title} ({a.type} · {a._count.submissions} submissions)
-                </option>
-              ))}
-            </select>
+              options={assessments.map((a) => ({
+                value: a.id,
+                label: `${a.title} (${a.type} · ${a._count.submissions} submissions)`,
+              }))}
+            />
           )}
         </div>
       )}
 
-      {currentLessons.length > 0 && (
+      {currentLessons.length > 0 && !isAiGrading && (
         <Card className="space-y-4 p-5">
           <h2 className="text-title-sm font-semibold">Create Assessment / Quiz</h2>
           <form onSubmit={(e) => void handleCreateAssessment(e)} className="grid gap-3 md:grid-cols-2">
-            <div>
-              <label htmlFor="assessment-lesson" className="mb-1.5 block text-label-md text-fg">
-                Target Lesson
-              </label>
-              <select
-                id="assessment-lesson"
-                value={lessonId}
-                onChange={(e) => setLessonId(e.target.value)}
-                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-              >
-                {currentLessons.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="assessment-type" className="mb-1.5 block text-label-md text-fg">
-                Grading Mode
-              </label>
-              <select
-                id="assessment-type"
-                value={type}
-                onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT')}
-                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
-              >
-                <option value="QUIZ">QUIZ (Instant Auto-Grade)</option>
-                <option value="ASSIGNMENT">ASSIGNMENT (AI Rubric Grader)</option>
-              </select>
-            </div>
+            <Select
+              id="assessment-lesson"
+              label="Target Lesson"
+              value={lessonId}
+              onChange={(e) => setLessonId(e.target.value)}
+              options={currentLessons.map((l) => ({ value: l.id, label: l.title }))}
+            />
+            <Select
+              id="assessment-type"
+              label="Grading Mode"
+              value={type}
+              onChange={(e) => setType(e.target.value as 'QUIZ' | 'ASSIGNMENT' | 'CODE_CHALLENGE')}
+              options={[
+                { value: 'CODE_CHALLENGE', label: 'Code Challenge (In-Course Editor)' },
+                { value: 'ASSIGNMENT', label: 'Assignment (AI Rubric Grader)' },
+                { value: 'QUIZ', label: 'Quiz (Instant Auto-Grade)' },
+              ]}
+            />
             <TextInput
               label="Assessment Title"
               value={title}
@@ -227,21 +238,61 @@ export default function AssignmentsPage() {
                 placeholder="Dual-write inconsistency"
               />
             )}
+            {type !== 'QUIZ' && (
+              <div className="md:col-span-2">
+                <PracticalWorkspaceEditor value={workspaceConfig} onChange={setWorkspaceConfig} />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 md:col-span-2">
               <Button type="submit" icon={Plus} loading={creating}>
                 Create assessment
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                icon={Sparkles}
-                loading={generatingAi}
-                onClick={() => void handleAiGenerateQuiz()}
-              >
-                AI Generate 5-Question Quiz
-              </Button>
             </div>
           </form>
+        </Card>
+      )}
+
+      {currentLessons.length > 0 && isAiGrading && (
+        <Card className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Sparkles size={18} className="text-fg-brand" aria-hidden />
+                <h2 className="text-title-lg text-fg">AI Mastery Quiz Generator</h2>
+              </div>
+              <p className="text-caption text-fg-secondary">
+                Select a lesson and generate a 5-question mastery quiz automatically.
+              </p>
+            </div>
+            <Badge tone="brand">AI Powered</Badge>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[240px] flex-1">
+              <label htmlFor="ai-lesson" className="mb-1.5 block text-label-md text-fg">
+                Target Lesson
+              </label>
+              <select
+                id="ai-lesson"
+                value={lessonId}
+                onChange={(e) => setLessonId(e.target.value)}
+                className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm"
+              >
+                {currentLessons.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              type="button"
+              icon={Sparkles}
+              loading={generatingAi}
+              onClick={() => void handleAiGenerateQuiz()}
+            >
+              Generate 5-Question Quiz
+            </Button>
+          </div>
         </Card>
       )}
 
@@ -253,6 +304,32 @@ export default function AssignmentsPage() {
         />
       ) : (
         <Card className="divide-y divide-line overflow-hidden">
+          <div className="flex items-center justify-between bg-surface px-4 py-3">
+            <span className="text-title-md font-semibold text-fg">
+              Submission &amp; Grading Logs ({submissions.length})
+            </span>
+            <Button
+              size="small"
+              variant="secondary"
+              icon={Download}
+              onClick={() =>
+                exportCsv(
+                  `submissions-${selectedAssessmentId.slice(0, 8)}.csv`,
+                  [
+                    { header: 'Learner', value: (s) => s.enrollment.user.fullName },
+                    { header: 'Email', value: (s) => s.enrollment.user.email },
+                    { header: 'Status', value: (s) => s.status },
+                    { header: 'Score', value: (s) => (s.grade ? `${s.grade.score}/${s.grade.maxScore}` : 'Pending') },
+                    { header: 'Feedback', value: (s) => s.grade?.feedback ?? '' },
+                    { header: 'Submitted At', value: (s) => s.submittedAt },
+                  ],
+                  submissions,
+                )
+              }
+            >
+              Export Logs
+            </Button>
+          </div>
           {submissions.map((sub) => (
             <div key={sub.id} className="flex flex-col justify-between gap-2 p-4 sm:flex-row sm:items-center">
               <div className="space-y-1">
@@ -267,9 +344,40 @@ export default function AssignmentsPage() {
                   </p>
                 )}
               </div>
-              <span className="text-caption text-fg-tertiary">
-                {new Date(sub.submittedAt).toLocaleString()}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-caption text-fg-tertiary">
+                  {new Date(sub.submittedAt).toLocaleString()}
+                </span>
+                <Button
+                  size="small"
+                  variant="secondary"
+                  icon={Eye}
+                  onClick={() =>
+                    void modal.inspect({
+                      title: sub.enrollment.user.fullName,
+                      subtitle: `${sub.enrollment.user.email} · Submitted ${new Date(sub.submittedAt).toLocaleString()}`,
+                      badge: {
+                        label: sub.grade?.gradedByAi ? 'AI GRADED' : sub.status,
+                        tone: sub.grade?.passed ? 'success' : 'highlight',
+                      },
+                      details: [
+                        { label: 'Status', value: sub.status },
+                        {
+                          label: 'Score',
+                          value: sub.grade ? `${sub.grade.score} / ${sub.grade.maxScore}` : 'Pending grade',
+                        },
+                        { label: 'Feedback', value: sub.grade?.feedback || 'No feedback recorded yet.' },
+                        ...Object.entries(sub.answersJson ?? {}).map(([k, v]) => ({
+                          label: k.replace(/_/g, ' '),
+                          value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                        })),
+                      ],
+                    })
+                  }
+                >
+                  Inspect
+                </Button>
+              </div>
             </div>
           ))}
         </Card>

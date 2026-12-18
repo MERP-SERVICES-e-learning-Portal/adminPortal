@@ -152,7 +152,7 @@ export function AccountDashboard({
             accent="green"
             label="Organization Revenue"
             value={commerce ? formatNGN(commerce.totalRevenueCents / 100) : '—'}
-            to="/commerce"
+            to="/finance"
             footer={commerce ? `${commerce.paidOrdersCount} paid orders` : 'Loading commerce…'}
           />
           <StatCard
@@ -170,7 +170,7 @@ export function AccountDashboard({
             value={String(summary.pendingKycCount)}
             suffix="awaiting"
             to="/verifications"
-            footer="Private S3 identity inspection"
+            footer="Private identity inspection"
           />
           <StatCard
             icon={BookOpen}
@@ -251,7 +251,7 @@ export function AccountDashboard({
                   <EmptyState
                     icon={BookOpen}
                     title="No courses yet"
-                    description="Create your first course and upload S3 learning media."
+                    description="Create your first course and upload learning videos."
                     action={
                       <Button to="/courses" size="small">
                         Create course
@@ -289,7 +289,7 @@ export function AccountDashboard({
                   title="Recent Orders &amp; Coupons"
                   subtitle="Latest learner checkouts in your organization"
                   action={
-                    <Button to="/commerce" size="small" variant="ghost">
+                    <Button to="/finance" size="small" variant="ghost">
                       View commerce
                     </Button>
                   }
@@ -313,7 +313,7 @@ export function AccountDashboard({
                   commerce.orders.slice(0, 5).map((order) => (
                     <ListRow
                       key={order.id}
-                      to="/commerce"
+                      to="/finance"
                       title={
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">{order.user.fullName}</span>

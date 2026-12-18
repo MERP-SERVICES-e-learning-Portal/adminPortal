@@ -107,6 +107,11 @@ export function Login() {
     >
       <form onSubmit={(e) => void submitCredentials(e)} noValidate>
         <Stack gap="md">
+          {params.get('reason') === 'idle' && !errors.form && (
+            <p className="rounded-md bg-tint-warning px-3.5 py-2.5 text-body-md text-fg" role="status">
+              You were signed out automatically after a period of inactivity.
+            </p>
+          )}
           {errors.form && (
             <p className="rounded-md bg-tint-danger px-3.5 py-2.5 text-body-md text-fg-danger animate-fade-up" role="alert">
               {errors.form}

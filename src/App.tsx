@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
 import AdminShell from '@/layouts/AdminShell';
 import { ErrorBoundary, PageSkeleton } from '@/components/ui';
 import { RequireAdmin, RequirePermission } from '@/pages/auth/RequireAdmin';
@@ -8,15 +8,20 @@ import NotFound from '@/pages/auth/NotFound';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const CoursesPage = lazy(() => import('@/pages/BackendCoursesPage'));
+const CourseAnalyticsPage = lazy(() => import('@/pages/CourseAnalyticsPage'));
 const StudentsPage = lazy(() => import('@/pages/StudentsPage'));
 const VerificationsPage = lazy(() => import('@/pages/VerificationsPage'));
 const AssignmentsPage = lazy(() => import('@/pages/AssignmentsPage'));
+const AiGradingPage = lazy(() => import('@/pages/AiGradingPage'));
 const CertificatesPage = lazy(() => import('@/pages/CertificatesPage'));
-const CommercePage = lazy(() => import('@/pages/CommercePage'));
+const FinanceTrackerPage = lazy(() => import('@/pages/FinanceTrackerPage'));
+const CouponsPage = lazy(() => import('@/pages/CouponsPage'));
 const EmailMarketingPage = lazy(() => import('@/pages/EmailMarketingPage'));
 const EngagementPage = lazy(() => import('@/pages/EngagementPage'));
 const MailDeliveryPage = lazy(() => import('@/pages/MailDeliveryPage'));
 const FormsBuilderPage = lazy(() => import('@/pages/FormsBuilderPage'));
+const SurveysPage = lazy(() => import('@/pages/SurveysPage'));
+const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
 const PublicFormPage = lazy(() => import('@/pages/PublicFormPage'));
 const StorageVaultPage = lazy(() => import('@/pages/StorageVaultPage'));
 const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage'));
@@ -68,16 +73,32 @@ const router = createBrowserRouter([
             path: 'verifications',
             element: <RequirePermission permission="kyc:review">{withSuspense(<VerificationsPage />)}</RequirePermission>,
           },
-          { path: 'assignments', element: withSuspense(<AssignmentsPage />) },
+          {
+            path: 'assignments',
+            element: <RequirePermission permission="assessments:manage">{withSuspense(<AssignmentsPage mode="assessments" />)}</RequirePermission>,
+          },
+          {
+            path: 'ai-grading',
+            element: <RequirePermission permission="assessments:manage">{withSuspense(<AiGradingPage />)}</RequirePermission>,
+          },
           {
             path: 'certificates',
             element: <RequirePermission permission="certificates:read">{withSuspense(<CertificatesPage />)}</RequirePermission>,
           },
           {
+            path: 'finance',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<FinanceTrackerPage />)}</RequirePermission>,
+          },
+          {
+            path: 'coupons',
+            element: <RequirePermission permission="commerce:read">{withSuspense(<CouponsPage />)}</RequirePermission>,
+          },
+          {
             path: 'commerce',
-            element: <RequirePermission permission="commerce:read">{withSuspense(<CommercePage />)}</RequirePermission>,
+            element: <Navigate to="/finance" replace />,
           },
           { path: 'engagement', element: withSuspense(<EngagementPage />) },
+          { path: 'analytics', element: withSuspense(<CourseAnalyticsPage />) },
           {
             path: 'email-marketing',
             element: <RequirePermission permission="marketing:manage">{withSuspense(<EmailMarketingPage />)}</RequirePermission>,
@@ -87,16 +108,16 @@ const router = createBrowserRouter([
             element: <RequirePermission permission="mail:ops">{withSuspense(<MailDeliveryPage />)}</RequirePermission>,
           },
           {
-            path: 'event-forms',
-            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage fixedType="EVENT" />)}</RequirePermission>,
-          },
-          {
-            path: 'onboarding-forms',
-            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage fixedType="ONBOARDING" />)}</RequirePermission>,
+            path: 'onboarding',
+            element: <RequirePermission permission="onboarding:manage">{withSuspense(<OnboardingPage />)}</RequirePermission>,
           },
           {
             path: 'forms',
-            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage />)}</RequirePermission>,
+            element: <RequirePermission permission="forms:manage">{withSuspense(<FormsBuilderPage mode="EVENT" />)}</RequirePermission>,
+          },
+          {
+            path: 'surveys',
+            element: <RequirePermission permission="forms:manage">{withSuspense(<SurveysPage />)}</RequirePermission>,
           },
           {
             path: 'storage',
@@ -106,7 +127,11 @@ const router = createBrowserRouter([
             path: 'approvals',
             element: <RequirePermission permission="approvals:decide">{withSuspense(<ApprovalsPage />)}</RequirePermission>,
           },
-          { path: 'automation', element: withSuspense(<AutomationPage />) },
+          { path: 'automation', element: withSuspense(<AutomationPage mode="rules" />) },
+          {
+            path: 'dlq',
+            element: <RequirePermission permission="automation:manage">{withSuspense(<AutomationPage mode="dlq" />)}</RequirePermission>,
+          },
           {
             path: 'platform',
             element: <RequirePermission permission="platform:ops">{withSuspense(<PlatformOpsPage />)}</RequirePermission>,

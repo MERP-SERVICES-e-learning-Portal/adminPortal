@@ -34,10 +34,10 @@ const ROLE_CARDS: Array<{
   {
     role: 'INSTRUCTOR',
     title: 'Instructor Studio',
-    tagline: 'Author courses, upload S3 media, and grade learner assessments.',
+    tagline: 'Author courses, upload learning videos, and grade learner assessments.',
     icon: BookOpen,
     highlights: [
-      'Course & S3 video/module authoring',
+      'Course & video/module authoring',
       'AI-assisted assessment & rubric grading',
       'Learner engagement & nudge campaigns',
     ],

@@ -1,20 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ClipboardList, Copy, Download, Plus, Trash2, X } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Check, ClipboardList, Copy, Download, Eye, Plus, Trash2, X } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, Select, TextInput, useModal, useToast } from '@/components/ui';
 import { backendApi, type FormFieldDef, type RegistrationFormItem } from '@/lib/backendApi';
 import { exportCsv } from '@/lib/csv';
 import { ApiError } from '@/lib/http';
 
-export default function FormsBuilderPage({
-  fixedType,
-}: {
-  fixedType?: 'EVENT' | 'ONBOARDING';
-} = {}) {
+export default function FormsBuilderPage({ mode = 'EVENT' }: { mode?: 'EVENT' | 'SURVEY' }) {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<RegistrationFormItem['type']>(fixedType ?? 'EVENT');
   const [description, setDescription] = useState('');
   const [fields, setFields] = useState<FormFieldDef[]>([
     { id: 'organization', label: 'Organization / School', type: 'text', required: true },
@@ -35,12 +31,11 @@ export default function FormsBuilderPage({
     enabled: Boolean(selectedFormId),
   });
 
-  const activeType = fixedType ?? type;
   const createMutation = useMutation({
     mutationFn: () =>
       backendApi.forms.create({
         title: title.trim(),
-        type: activeType,
+        type: mode,
         description: description.trim() || undefined,
         fields,
         isPublished: true,
@@ -49,10 +44,26 @@ export default function FormsBuilderPage({
       setTitle('');
       setDescription('');
       setSelectedFormId(created.id);
-      toast('Registration form created and published');
       void queryClient.invalidateQueries({ queryKey: ['forms'] });
+      const publicUrl = `${window.location.origin}/f/${created.slug}`;
+      void modal.response({
+        tone: 'success',
+        badge: created.type,
+        title: 'Form Created & Published',
+        message: 'Your form is live and ready to accept submissions.',
+        details: [
+          { label: 'Title', value: created.title },
+          { label: 'Status', value: 'Published & ready to share' },
+        ],
+        copyLink: { url: publicUrl, label: 'Copy Event Link' },
+      });
     },
-    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to create form', 'danger'),
+    onError: (err) =>
+      void modal.response({
+        tone: 'danger',
+        title: 'Failed to Create Form',
+        message: err instanceof ApiError ? err.message : 'Unable to create form.',
+      }),
   });
 
   const addField = () => {
@@ -65,33 +76,28 @@ export default function FormsBuilderPage({
     setNewFieldLabel('');
   };
 
-  const allForms = formsData?.items ?? [];
-  const forms = fixedType ? allForms.filter((f) => f.type === fixedType) : allForms;
+  const forms = (formsData?.items ?? []).filter((f) => f.type === mode);
   const submissions = submissionsData?.items ?? [];
-
-  const pageTitle =
-    fixedType === 'EVENT'
-      ? 'Event Registration Forms'
-      : fixedType === 'ONBOARDING'
-        ? 'Onboarding Forms'
-        : 'Forms';
-
-  const pageDescription =
-    fixedType === 'EVENT'
-      ? 'Create shareable event registration forms and track attendee sign-ups.'
-      : fixedType === 'ONBOARDING'
-        ? 'Build onboarding forms for new learners, partners, and team members.'
-        : 'Build custom registration forms, publish shareable links, and review submissions.';
+  const isSurvey = mode === 'SURVEY';
 
   return (
     <div className="space-y-6">
-      <PageHeader title={pageTitle} description={pageDescription} />
+      <PageHeader
+        title={isSurvey ? 'Surveys' : 'Events'}
+        description={
+          isSurvey
+            ? 'Create feedback surveys, publish shareable links, and inspect respondent feedback.'
+            : 'Create event registration forms, publish shareable links, and manage attendee registrations.'
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2">
             <ClipboardList size={18} className="text-accent-blue" />
-            <h2 className="text-title-sm font-semibold">Create Registration Form</h2>
+            <h2 className="text-title-sm font-semibold">
+              {isSurvey ? 'Create Feedback Survey' : 'Create Event Registration'}
+            </h2>
           </div>
           <form
             onSubmit={(e: FormEvent) => {
@@ -106,28 +112,12 @@ export default function FormsBuilderPage({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <div className={fixedType ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
-              {!fixedType && (
-                <div className="space-y-1">
-                  <label className="block text-caption font-medium text-fg-secondary">Form Type</label>
-                  <select
-                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                    value={type}
-                    onChange={(e) => setType(e.target.value as RegistrationFormItem['type'])}
-                  >
-                    <option value="EVENT">Event Registration</option>
-                    <option value="ONBOARDING">Learner Onboarding</option>
-                    <option value="SURVEY">Feedback Survey</option>
-                  </select>
-                </div>
-              )}
-              <TextInput
-                label="Description"
-                placeholder={fixedType === 'ONBOARDING' ? 'Short welcome note for new members' : 'Short subtitle for attendees'}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+            <TextInput
+              label="Description"
+              placeholder={isSurvey ? 'Short subtitle for respondents' : 'Short subtitle for attendees'}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
 
             <div className="space-y-2 rounded-lg border border-line p-3">
               <div className="text-caption font-semibold text-fg-secondary">
@@ -156,17 +146,18 @@ export default function FormsBuilderPage({
                     onChange={(e) => setNewFieldLabel(e.target.value)}
                   />
                 </div>
-                <select
-                  className="rounded-lg border border-line bg-surface px-2 py-2 text-body-sm text-fg"
+                <Select
+                  wrapperClassName="w-36"
                   value={newFieldType}
                   onChange={(e) => setNewFieldType(e.target.value as FormFieldDef['type'])}
-                >
-                  <option value="text">Text</option>
-                  <option value="phone">Phone</option>
-                  <option value="date">Date</option>
-                  <option value="textarea">Long Text</option>
-                  <option value="checkbox">Checkbox</option>
-                </select>
+                  options={[
+                    { value: 'text', label: 'Text' },
+                    { value: 'phone', label: 'Phone' },
+                    { value: 'date', label: 'Date' },
+                    { value: 'textarea', label: 'Long Text' },
+                    { value: 'checkbox', label: 'Checkbox' },
+                  ]}
+                />
                 <Button type="button" variant="secondary" icon={Plus} onClick={addField}>
                   Add Field
                 </Button>
@@ -184,8 +175,12 @@ export default function FormsBuilderPage({
           {forms.length === 0 && !isFetching ? (
             <EmptyState
               icon={ClipboardList}
-              title="No forms yet"
-              description="Create your first event registration or onboarding form on the left."
+              title={isSurvey ? 'No surveys yet' : 'No event forms yet'}
+              description={
+                isSurvey
+                  ? 'Create your first feedback survey on the left.'
+                  : 'Create your first event registration form on the left.'
+              }
             />
           ) : (
             <div className="divide-y divide-line">
@@ -204,6 +199,22 @@ export default function FormsBuilderPage({
                       <div className="flex flex-wrap gap-1.5">
                         <Button
                           variant="secondary"
+                          onClick={() =>
+                            void backendApi.forms
+                              .togglePublish(form.id, !form.isPublished)
+                              .then(() => {
+                                toast(form.isPublished ? 'Form unpublished' : 'Form published');
+                                void queryClient.invalidateQueries({ queryKey: ['forms'] });
+                              })
+                              .catch((err) =>
+                                toast(err instanceof ApiError ? err.message : 'Update failed', 'danger'),
+                              )
+                          }
+                        >
+                          {form.isPublished ? 'Unpublish' : 'Publish'}
+                        </Button>
+                        <Button
+                          variant="secondary"
                           icon={Copy}
                           onClick={() => {
                             void navigator.clipboard.writeText(publicUrl);
@@ -218,13 +229,32 @@ export default function FormsBuilderPage({
                         <Button
                           variant="secondary"
                           icon={Trash2}
-                          onClick={() =>
-                            void backendApi.forms.remove(form.id).then(() => {
+                          onClick={async () => {
+                            const ok = await modal.confirm({
+                              tone: 'danger',
+                              badge: 'Destructive Action',
+                              title: 'Delete Form?',
+                              message: 'This will permanently delete the form and disable its public submission link.',
+                              confirmLabel: 'Delete Form',
+                              details: [
+                                { label: 'Form', value: form.title },
+                                { label: 'Submissions', value: `${form._count?.submissions ?? 0}` },
+                              ],
+                            });
+                            if (!ok) return;
+                            try {
+                              await backendApi.forms.remove(form.id);
                               toast('Form deleted');
                               if (selectedFormId === form.id) setSelectedFormId(null);
                               void queryClient.invalidateQueries({ queryKey: ['forms'] });
-                            })
-                          }
+                            } catch (err) {
+                              void modal.response({
+                                tone: 'danger',
+                                title: 'Delete Failed',
+                                message: err instanceof ApiError ? err.message : 'Unable to delete form.',
+                              });
+                            }
+                          }}
                         >
                           Delete
                         </Button>
@@ -278,31 +308,87 @@ export default function FormsBuilderPage({
                       </Badge>
                     </div>
                     <p className="text-caption text-fg-secondary">
-                      {s.submitterEmail} · {new Date(s.submittedAt).toLocaleString()} · {JSON.stringify(s.answersJson)}
+                      {s.submitterEmail} · {new Date(s.submittedAt).toLocaleString()}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      icon={Eye}
+                      onClick={() =>
+                        void modal.inspect({
+                          title: s.submitterName,
+                          subtitle: `${s.submitterEmail} · ${new Date(s.submittedAt).toLocaleString()}`,
+                          badge: {
+                            label: s.status,
+                            tone: s.status === 'APPROVED' ? 'success' : s.status === 'REJECTED' ? 'danger' : 'neutral',
+                          },
+                          details: Object.entries(s.answersJson ?? {}).map(([k, v]) => ({
+                            label: k.replace(/_/g, ' '),
+                            value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '—'),
+                          })),
+                        })
+                      }
+                    >
+                      Inspect
+                    </Button>
                     <Button
                       variant="secondary"
                       icon={Check}
-                      onClick={() =>
-                        void backendApi.forms.decideSubmission(s.id, 'APPROVED').then(() => {
-                          toast('Submission approved');
+                      onClick={async () => {
+                        const ok = await modal.confirm({
+                          tone: 'primary',
+                          title: 'Approve Submission?',
+                          message: `Approve ${s.submitterName}'s submission?`,
+                          confirmLabel: 'Approve',
+                        });
+                        if (!ok) return;
+                        try {
+                          await backendApi.forms.decideSubmission(s.id, 'APPROVED');
                           void queryClient.invalidateQueries({ queryKey: ['forms', 'submissions', selectedFormId] });
-                        })
-                      }
+                          void modal.response({
+                            tone: 'success',
+                            title: 'Submission Approved',
+                            message: `${s.submitterName} (${s.submitterEmail}) has been approved.`,
+                          });
+                        } catch (err) {
+                          void modal.response({
+                            tone: 'danger',
+                            title: 'Update Failed',
+                            message: err instanceof ApiError ? err.message : 'Could not approve submission.',
+                          });
+                        }
+                      }}
                     >
                       Approve
                     </Button>
                     <Button
                       variant="secondary"
                       icon={X}
-                      onClick={() =>
-                        void backendApi.forms.decideSubmission(s.id, 'REJECTED').then(() => {
-                          toast('Submission rejected');
+                      onClick={async () => {
+                        const ok = await modal.confirm({
+                          tone: 'danger',
+                          title: 'Reject Submission?',
+                          message: `Reject ${s.submitterName}'s submission?`,
+                          confirmLabel: 'Reject',
+                        });
+                        if (!ok) return;
+                        try {
+                          await backendApi.forms.decideSubmission(s.id, 'REJECTED');
                           void queryClient.invalidateQueries({ queryKey: ['forms', 'submissions', selectedFormId] });
-                        })
-                      }
+                          void modal.response({
+                            tone: 'info',
+                            title: 'Submission Rejected',
+                            message: `${s.submitterName} (${s.submitterEmail}) has been marked rejected.`,
+                          });
+                        } catch (err) {
+                          void modal.response({
+                            tone: 'danger',
+                            title: 'Update Failed',
+                            message: err instanceof ApiError ? err.message : 'Could not reject submission.',
+                          });
+                        }
+                      }}
                     >
                       Reject
                     </Button>

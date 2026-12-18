@@ -3,6 +3,7 @@ export * from './Inputs';
 export * from './Selection';
 export * from './Display';
 export * from './Feedback';
+export * from './ModalProvider';
 export * from './Navigation';
 export * from './Charts';
 export * from './Layout';

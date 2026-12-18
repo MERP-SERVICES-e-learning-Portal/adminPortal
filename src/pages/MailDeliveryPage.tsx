@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, RotateCcw, Search } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Eye, Mail, RotateCcw, Search } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi, type EmailDeliveryLogItem } from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
@@ -16,6 +16,7 @@ const MAIL_TONE: Record<EmailDeliveryLogItem['status'], 'neutral' | 'success' | 
 
 export default function MailDeliveryPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [mailPage, setMailPage] = useState(1);
   const [mailStatusFilter, setMailStatusFilter] = useState<MailStatusFilter>('ALL');
@@ -52,10 +53,20 @@ export default function MailDeliveryPage() {
     mutationFn: (logId: string) => backendApi.admin.retryMailLog(logId),
     onMutate: (logId) => setRetryingLogId(logId),
     onSuccess: () => {
-      toast('Failed email requeued for delivery');
       void queryClient.invalidateQueries({ queryKey: ['engagement'] });
+      void modal.response({
+        tone: 'success',
+        badge: 'QUEUED',
+        title: 'Email Requeued',
+        message: 'The failed email has been queued for redelivery.',
+      });
     },
-    onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to retry email', 'danger'),
+    onError: (err) =>
+      void modal.response({
+        tone: 'danger',
+        title: 'Retry Failed',
+        message: err instanceof ApiError ? err.message : 'Failed to retry email.',
+      }),
     onSettled: () => setRetryingLogId(null),
   });
 
@@ -64,15 +75,15 @@ export default function MailDeliveryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Mail Delivery & SMTP Health"
-        description="Inspect transactional, verification, marketing, and engagement email deliveries with real-time SMTP transport diagnostics."
+        title="Mail Delivery & Health"
+        description="Monitor transactional, verification, marketing, and engagement email deliveries with real-time mail service status."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {mailHealth && (
               <Badge tone={mailHealth.ok ? 'success' : 'danger'}>
                 {mailHealth.ok
-                  ? `SMTP Ready (${mailHealth.host}:${mailHealth.port})`
-                  : `SMTP Offline (${mailHealth.host}:${mailHealth.port})`}
+                  ? `Mail Service Ready (${mailHealth.host}:${mailHealth.port})`
+                  : `Mail Service Offline (${mailHealth.host}:${mailHealth.port})`}
               </Badge>
             )}
             <Button
@@ -104,7 +115,7 @@ export default function MailDeliveryPage() {
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-caption text-fg-secondary">SMTP Host</div>
+          <div className="text-caption text-fg-secondary">Mail Server</div>
           <div className="mt-1 truncate text-title-sm font-semibold">
             {mailHealth ? `${mailHealth.host}:${mailHealth.port}` : '—'}
           </div>
@@ -173,16 +184,40 @@ export default function MailDeliveryPage() {
                   {log.errorMessage ? ` · Error: ${log.errorMessage}` : ''}
                 </p>
               </div>
-              {log.status === 'FAILED' && log.category !== 'OTP' && (
+              <div className="flex flex-wrap gap-2">
                 <Button
+                  size="small"
                   variant="secondary"
-                  icon={RotateCcw}
-                  loading={retryingLogId === log.id && retryMailMutation.isPending}
-                  onClick={() => retryMailMutation.mutate(log.id)}
+                  icon={Eye}
+                  onClick={() =>
+                    void modal.inspect({
+                      title: log.subject,
+                      subtitle: `To: ${log.toEmail}`,
+                      badge: { label: log.status, tone: MAIL_TONE[log.status] },
+                      details: [
+                        { label: 'Recipient', value: log.toEmail },
+                        { label: 'Category', value: log.category },
+                        { label: 'Created', value: new Date(log.createdAt).toLocaleString() },
+                        { label: 'Sent At', value: log.sentAt ? new Date(log.sentAt).toLocaleString() : 'Not sent' },
+                        ...(log.errorMessage ? [{ label: 'Delivery Issue', value: log.errorMessage }] : []),
+                      ],
+                    })
+                  }
                 >
-                  Retry
+                  Inspect
                 </Button>
-              )}
+                {log.status === 'FAILED' && log.category !== 'OTP' && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    icon={RotateCcw}
+                    loading={retryingLogId === log.id && retryMailMutation.isPending}
+                    onClick={() => retryMailMutation.mutate(log.id)}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </Card>

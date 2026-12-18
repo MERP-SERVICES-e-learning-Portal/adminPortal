@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FolderKanban, Sparkles, Trash2, Upload } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
 import { PaginationBar } from '@/components/PaginationBar';
 import { backendApi } from '@/lib/backendApi';
 import { ApiError, uploadToPresignedUrl } from '@/lib/http';
@@ -15,11 +15,14 @@ function formatBytes(bytes: number): string {
 
 export default function StorageVaultPage() {
   const toast = useToast();
+  const modal = useModal();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [folder, setFolder] = useState('/');
   const [q, setQ] = useState('');
   const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [ingestingId, setIngestingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['storage-vault', page, folder, q],
@@ -35,11 +38,13 @@ export default function StorageVaultPage() {
 
   const ingestMutation = useMutation({
     mutationFn: (id: string) => backendApi.marketing.ingestDocument(id),
+    onMutate: (id) => setIngestingId(id),
     onSuccess: (job) => {
       toast(`Extracted ${job.extractedCount} contact email(s) into Email Marketing`);
       void queryClient.invalidateQueries({ queryKey: ['marketing', 'ingestions'] });
     },
     onError: (err) => toast(err instanceof ApiError ? err.message : 'Failed to parse document', 'danger'),
+    onSettled: () => setIngestingId(null),
   });
 
   const handleUpload = async (file: File | undefined) => {
@@ -54,7 +59,7 @@ export default function StorageVaultPage() {
       });
       await uploadToPresignedUrl(presigned.uploadUrl, file, (pct) => setUploadPct(pct));
       await backendApi.storageVault.confirm(presigned.storageObjectId, file.size);
-      toast(`Uploaded ${file.name} to S3 Document Vault`);
+      toast(`Uploaded ${file.name} to Document Storage`);
       void refetch();
     } catch (err) {
       toast(err instanceof ApiError ? err.message : 'Upload failed', 'danger');
@@ -68,8 +73,8 @@ export default function StorageVaultPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="S3 Document & File Storage Vault"
-        description="Upload, organize, download, and parse PDF, Excel, Word, and media documents stored in private S3 buckets."
+        title="Document & File Storage"
+        description="Upload, organize, download, and extract contacts from PDF, Excel, Word, and media files."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">Used: {formatBytes(data?.totalBytesUsed ?? 0)}</Badge>
@@ -110,7 +115,7 @@ export default function StorageVaultPage() {
         <EmptyState
           icon={FolderKanban}
           title="No documents in this folder"
-          description="Upload PDFs, spreadsheets, Word docs, or assets directly to S3."
+          description="Upload PDFs, spreadsheets, Word docs, or media files directly to your workspace."
         />
       ) : (
         <Card className="divide-y divide-line overflow-hidden">
@@ -132,7 +137,7 @@ export default function StorageVaultPage() {
                 <Button
                   variant="secondary"
                   icon={Sparkles}
-                  loading={ingestMutation.isPending}
+                  loading={ingestingId === doc.id && ingestMutation.isPending}
                   onClick={() => ingestMutation.mutate(doc.id)}
                 >
                   Parse Contacts
@@ -141,9 +146,12 @@ export default function StorageVaultPage() {
                   variant="secondary"
                   icon={Download}
                   onClick={() =>
-                    void backendApi.storageVault.getDownloadUrl(doc.id).then((res) => {
-                      window.open(res.url, '_blank', 'noopener,noreferrer');
-                    })
+                    void backendApi.storageVault
+                      .getDownloadUrl(doc.id)
+                      .then((res) => window.open(res.url, '_blank', 'noopener,noreferrer'))
+                      .catch((err) =>
+                        toast(err instanceof ApiError ? err.message : 'Download failed', 'danger'),
+                      )
                   }
                 >
                   Download
@@ -151,12 +159,35 @@ export default function StorageVaultPage() {
                 <Button
                   variant="secondary"
                   icon={Trash2}
-                  onClick={() =>
-                    void backendApi.storageVault.remove(doc.id).then(() => {
+                  loading={deletingId === doc.id}
+                  onClick={async () => {
+                    const ok = await modal.confirm({
+                      tone: 'danger',
+                      badge: 'Destructive Action',
+                      title: 'Delete Document?',
+                      message: 'This will permanently delete the file from Document Storage.',
+                      confirmLabel: 'Delete File',
+                      details: [
+                        { label: 'File', value: doc.displayName || doc.objectKey.split('/').pop() || doc.id },
+                        { label: 'Size', value: formatBytes(doc.sizeBytes) },
+                      ],
+                    });
+                    if (!ok) return;
+                    setDeletingId(doc.id);
+                    try {
+                      await backendApi.storageVault.remove(doc.id);
                       toast('Document deleted');
                       void refetch();
-                    })
-                  }
+                    } catch (err) {
+                      void modal.response({
+                        tone: 'danger',
+                        title: 'Delete Failed',
+                        message: err instanceof ApiError ? err.message : 'Unable to delete document.',
+                      });
+                    } finally {
+                      setDeletingId(null);
+                    }
+                  }}
                 >
                   Delete
                 </Button>
