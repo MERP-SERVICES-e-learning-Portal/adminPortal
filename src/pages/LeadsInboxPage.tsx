@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, Inbox, Mail, Send } from 'lucide-react';
+import { Building2, CheckCircle2, Download, Inbox, Mail, Phone, Send } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -20,10 +20,11 @@ import { cn } from '@/lib/utils';
 
 function formatSourceOrigin(source?: string | null): { label: string; tone: 'brand' | 'neutral' | 'success' | 'warning' } {
   const s = (source ?? '').toLowerCase();
+  if (s.includes('contact')) return { label: 'Contact Us Page', tone: 'brand' };
   if (s.includes('lms') || s.includes('student')) return { label: 'LMS Portal', tone: 'success' };
   if (s.includes('course') || s.includes('catalog')) return { label: 'Course Catalogue', tone: 'brand' };
   if (s.includes('merp500') || s.includes('sprint')) return { label: 'MERP 500', tone: 'warning' };
-  if (s.includes('widget') || s.includes('support')) return { label: 'Web Support Widget', tone: 'brand' };
+  if (s.includes('widget') || s.includes('support') || s.includes('chat')) return { label: 'Web Support Widget', tone: 'brand' };
   return { label: source?.trim() || 'Public Website', tone: 'neutral' };
 }
 
@@ -40,6 +41,8 @@ interface AdminSupportTicket {
   ticketNumber: string;
   name: string;
   email: string;
+  phone?: string | null;
+  organizationName?: string | null;
   topic: string;
   source: string;
   status: 'QUEUED' | 'ACTIVE' | 'RESOLVED';
@@ -151,6 +154,24 @@ export default function LeadsInboxPage() {
     }
   };
 
+  const exportTickets = () => {
+    exportCsv(
+      'merp-support-inquiries.csv',
+      [
+        { header: 'Ticket', value: (t) => t.ticketNumber },
+        { header: 'Name', value: (t) => t.name },
+        { header: 'Email', value: (t) => t.email },
+        { header: 'Phone', value: (t) => t.phone ?? '' },
+        { header: 'Organization', value: (t) => t.organizationName ?? '' },
+        { header: 'Topic', value: (t) => t.topic },
+        { header: 'Source', value: (t) => formatSourceOrigin(t.source).label },
+        { header: 'Status', value: (t) => t.status },
+        { header: 'Updated At', value: (t) => t.updatedAt },
+      ],
+      tickets,
+    );
+  };
+
   const exportSubscribers = () => {
     exportCsv(
       'merp-newsletter-subscribers.csv',
@@ -200,7 +221,7 @@ export default function LeadsInboxPage() {
         />
         {tab === 'tickets' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {['ALL', 'Public Website', 'Web Support Widget', 'Course Catalogue', 'MERP 500', 'LMS Portal'].map(
+            {['ALL', 'Contact Us Page', 'Web Support Widget', 'Course Catalogue', 'MERP 500', 'LMS Portal', 'Public Website'].map(
               (origin) => (
                 <button
                   key={origin}
@@ -216,6 +237,11 @@ export default function LeadsInboxPage() {
                   {origin === 'ALL' ? 'All Sources' : origin}
                 </button>
               ),
+            )}
+            {tickets.length > 0 && (
+              <Button variant="secondary" size="small" icon={Download} onClick={exportTickets}>
+                Export CSV
+              </Button>
             )}
           </div>
         )}
@@ -269,14 +295,41 @@ export default function LeadsInboxPage() {
 
             {activeTicket && (
               <Card className="lg:col-span-7 p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line-subtle">
-                  <div>
-                    <p className="text-title-md font-semibold text-fg">
-                      {activeTicket.name} ({activeTicket.email})
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-line-subtle">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-title-md font-semibold text-fg">{activeTicket.name}</p>
+                      <Badge tone={formatSourceOrigin(activeTicket.source).tone}>
+                        {formatSourceOrigin(activeTicket.source).label}
+                      </Badge>
+                    </div>
                     <p className="text-caption text-fg-tertiary">
                       {activeTicket.ticketNumber} · {activeTicket.topic}
                     </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={`mailto:${activeTicket.email}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-caption text-fg-secondary hover:text-fg"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{activeTicket.email}</span>
+                      </a>
+                      {activeTicket.phone && (
+                        <a
+                          href={`tel:${activeTicket.phone}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-caption text-fg-secondary hover:text-fg"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{activeTicket.phone}</span>
+                        </a>
+                      )}
+                      {activeTicket.organizationName && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-caption text-fg-secondary">
+                          <Building2 className="w-3.5 h-3.5" />
+                          <span>{activeTicket.organizationName}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {activeTicket.status !== 'RESOLVED' && (
                     <Button

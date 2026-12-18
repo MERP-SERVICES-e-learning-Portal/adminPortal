@@ -1056,5 +1056,19 @@ export const backendApi = {
         body: JSON.stringify({ status }),
       });
     },
+    listFeedback<T>(params?: PageParams & { status?: string }) {
+      return apiRequest<PaginatedResult<T>>(`/admin/feedback${toQueryString(params)}`, {
+        signal: params?.signal,
+      });
+    },
+    updateFeedbackStatus<T>(
+      id: string,
+      status: 'PENDING' | 'APPROVED' | 'PUBLISHED' | 'ARCHIVED',
+    ) {
+      return apiRequest<T>(`/admin/feedback/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    },
   },
 };
