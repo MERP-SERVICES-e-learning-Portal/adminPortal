@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BarChart3, Bot, Check, Copy, Download, ExternalLink, Eye,
-  FileUp, GripVertical, MessageSquareQuote, Plus, Send, Sparkles, Star, Trash2, Users, X,
+  ArrowDown, ArrowLeft, ArrowUp, BarChart3, Bot, CalendarDays, Check, Copy, Download, ExternalLink,
+  Eye, FilePlus2, FileUp, GripVertical, MessageSquareQuote, Plus, Send, Sparkles, Star, Target,
+  Trash2, Users, X,
 } from 'lucide-react';
 import {
   Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
   useToast,
 } from '@/components/ui';
+import { getActionMeta, getTriggerMeta } from '@/lib/automationCatalog';
 import {
   backendApi,
   type AutomationRuleItem,
@@ -33,6 +35,8 @@ interface SurveyTemplate {
   id: string;
   label: string;
   tagline: string;
+  icon: typeof Star;
+  iconTone: string;
   title: string;
   description: string;
   fields: FormFieldDef[];
@@ -43,6 +47,8 @@ const SURVEY_TEMPLATES: SurveyTemplate[] = [
     id: 'course-csat',
     label: 'Course Feedback',
     tagline: 'Ratings, pacing & suggestions',
+    icon: Star,
+    iconTone: 'bg-brand-subtle text-fg-brand',
     title: 'Course & Instructor Satisfaction',
     description: 'Share your experience to help us make this course even better.',
     fields: [
@@ -56,6 +62,8 @@ const SURVEY_TEMPLATES: SurveyTemplate[] = [
     id: 'event-feedback',
     label: 'Event Feedback',
     tagline: 'Live session & speaker check-in',
+    icon: CalendarDays,
+    iconTone: 'bg-tint-info text-fg-info',
     title: 'Live Session Feedback',
     description: 'Tell us what you enjoyed most from today’s session.',
     fields: [
@@ -68,6 +76,8 @@ const SURVEY_TEMPLATES: SurveyTemplate[] = [
     id: 'learner-needs',
     label: 'Learner Goals',
     tagline: 'Skill level & study goals',
+    icon: Target,
+    iconTone: 'bg-tint-success text-fg-success',
     title: 'Learner Goals Check-In',
     description: 'Help us tailor the learning experience to your goals.',
     fields: [
@@ -80,6 +90,8 @@ const SURVEY_TEMPLATES: SurveyTemplate[] = [
     id: 'blank',
     label: 'Blank Survey',
     tagline: 'Start fresh with your own questions',
+    icon: FilePlus2,
+    iconTone: 'bg-subtle text-fg-secondary',
     title: '',
     description: '',
     fields: [
@@ -476,9 +488,11 @@ export default function SurveysPage() {
       const surveyLink = activeSurvey
         ? `${window.location.origin}/f/${activeSurvey.slug}`
         : `${window.location.origin}/surveys`;
+      const tMeta = getTriggerMeta(autoTrigger);
+      const isInactivity = tMeta.category === 'INACTIVITY_RETENTION';
       await backendApi.automation.createRule(selectedCourseId, {
         trigger: autoTrigger,
-        actionType: 'SEND_SURVEY_FEEDBACK',
+        actionType: isInactivity ? 'SEND_INACTIVITY_CHECKIN' : 'SEND_SURVEY_FEEDBACK',
         configJson: {
           surveyId: activeSurvey?.id ?? null,
           surveyUrl: surveyLink,
@@ -489,11 +503,11 @@ export default function SurveysPage() {
       setCourseRules(updated);
       void modal.response({
         tone: 'success',
-        badge: 'Automation Active',
+        badge: isInactivity ? 'Inactivity Check-In' : 'Course Progress',
         title: 'Progress Survey Automation Enabled',
         message: 'Learners will automatically receive this course feedback survey and progress update when they reach the milestone.',
         details: [
-          { label: 'Trigger Milestone', value: autoTrigger },
+          { label: 'Trigger Milestone', value: tMeta.label },
           { label: 'Survey Link', value: surveyLink },
         ],
       });
@@ -671,26 +685,36 @@ export default function SurveysPage() {
 
             {courseRules.length > 0 && (
               <div className="divide-y divide-line border-t border-line pt-3">
-                {courseRules.map((rule) => (
-                  <div key={rule.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <div className="text-body-sm font-medium text-fg">{rule.trigger}</div>
-                      <div className="text-caption text-fg-secondary">{rule.actionType}</div>
+                {courseRules.map((rule) => {
+                  const tMeta = getTriggerMeta(rule.trigger);
+                  const aMeta = getActionMeta(rule.actionType);
+                  const isInactivity = tMeta.category === 'INACTIVITY_RETENTION';
+                  return (
+                    <div key={rule.id} className="flex items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-body-sm font-medium text-fg">{tMeta.label}</span>
+                          <Badge tone={isInactivity ? 'highlight' : 'brand'}>
+                            {isInactivity ? 'Inactivity' : 'Course Progress'}
+                          </Badge>
+                        </div>
+                        <div className="text-caption text-fg-secondary">{aMeta.label}</div>
+                      </div>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={async () => {
+                          await backendApi.automation.toggleRule(rule.id, !rule.isActive);
+                          const updated = await backendApi.automation.listRules(selectedCourseId).catch(() => []);
+                          setCourseRules(updated);
+                          toast(rule.isActive ? 'Automation paused' : 'Automation enabled');
+                        }}
+                      >
+                        {rule.isActive ? 'Disable' : 'Enable'}
+                      </Button>
                     </div>
-                    <Button
-                      size="small"
-                      variant="secondary"
-                      onClick={async () => {
-                        await backendApi.automation.toggleRule(rule.id, !rule.isActive);
-                        const updated = await backendApi.automation.listRules(selectedCourseId).catch(() => []);
-                        setCourseRules(updated);
-                        toast(rule.isActive ? 'Automation paused' : 'Automation enabled');
-                      }}
-                    >
-                      {rule.isActive ? 'Disable' : 'Enable'}
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -768,24 +792,41 @@ export default function SurveysPage() {
         >
           <div className="min-w-0 space-y-6">
             <Card className="space-y-5 p-5 sm:p-6">
-              <div className="space-y-2">
-                <h2 className="text-title-lg text-fg">1. Choose a Starting Template</h2>
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-title-lg text-fg">1. Choose a Starting Template</h2>
+                  <span className="text-caption text-fg-secondary">Click any template to load its questions</span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   {SURVEY_TEMPLATES.map((tpl) => {
                     const active = selectedTemplateId === tpl.id;
+                    const Icon = tpl.icon;
                     return (
                       <button
                         key={tpl.id}
                         type="button"
                         onClick={() => applyTemplate(tpl)}
-                        className={`rounded-xl border p-3.5 text-left transition ${
+                        className={`relative flex items-start gap-3.5 rounded-xl border p-4 text-left transition ${
                           active
-                            ? 'border-brand bg-brand-subtle/60 shadow-sm'
-                            : 'border-line bg-surface hover:border-line-strong'
+                            ? 'border-brand bg-brand-subtle/50 shadow-sm ring-1 ring-[var(--color-border-focus)]'
+                            : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
                         }`}
                       >
-                        <div className="text-body-sm font-semibold text-fg">{tpl.label}</div>
-                        <div className="mt-0.5 text-caption text-fg-secondary">{tpl.tagline}</div>
+                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tpl.iconTone}`}>
+                          <Icon size={18} aria-hidden />
+                        </span>
+                        <div className="min-w-0 flex-1 pr-5">
+                          <div className="text-body-md font-semibold text-fg">{tpl.label}</div>
+                          <div className="mt-0.5 text-caption text-fg-secondary">{tpl.tagline}</div>
+                          <div className="mt-2 inline-flex items-center rounded-full bg-canvas px-2 py-0.5 text-[11px] font-medium text-fg-secondary border border-line">
+                            {tpl.fields.length} {tpl.fields.length === 1 ? 'question' : 'questions'}
+                          </div>
+                        </div>
+                        {active && (
+                          <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-fg-onbrand">
+                            <Check size={12} strokeWidth={3} aria-hidden />
+                          </span>
+                        )}
                       </button>
                     );
                   })}

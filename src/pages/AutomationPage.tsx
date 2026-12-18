@@ -1,338 +1,418 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Bot, Eye, Plus, RotateCcw, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, TextInput, useModal, useToast } from '@/components/ui';
-import { backendApi, type AutomationRuleItem, type DlqJobItem } from '@/lib/backendApi';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle, BellRing, Bot, Eye, GraduationCap, Plus, Sparkles } from 'lucide-react';
+import {
+  Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Select, TextInput, useModal,
+  useToast,
+} from '@/components/ui';
+import {
+  AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, getActionMeta, getTriggerMeta,
+  type AutomationCategory,
+} from '@/lib/automationCatalog';
+import {
+  backendApi,
+  type AutomationRuleItem,
+  type BackendCourse,
+  type CourseAnalyticsSummary,
+  type DlqJobItem,
+} from '@/lib/backendApi';
 import { ApiError } from '@/lib/http';
-
-const SMART_PRESETS = [
-  {
-    label: '3d Inactivity → AI Nudge',
-    trigger: 'enrollment.inactive_tier1',
-    actionType: 'SEND_AI_NUDGE',
-    configJson: { message: 'Resume your next lesson to keep your learning streak alive.' },
-  },
-  {
-    label: 'Course Completed → Webhook',
-    trigger: 'course.completed',
-    actionType: 'WEBHOOK',
-    configJson: {},
-  },
-  {
-    label: 'Assessment Failed → Remedial Guide',
-    trigger: 'assessment.failed',
-    actionType: 'SEND_AI_NUDGE',
-    configJson: { message: 'Review lesson highlights and retry your assessment.' },
-  },
-  {
-    label: '50% Milestone → Encouragement',
-    trigger: 'enrollment.milestone_50',
-    actionType: 'SEND_AI_NUDGE',
-    configJson: { message: 'Halfway there! Keep up the momentum.' },
-  },
-] as const;
 
 export default function AutomationPage({ mode = 'rules' }: { mode?: 'rules' | 'dlq' }) {
   const toast = useToast();
   const modal = useModal();
+  const isDlq = mode === 'dlq';
+
+  const [courses, setCourses] = useState<BackendCourse[]>([]);
   const [courseId, setCourseId] = useState('');
-  const [trigger, setTrigger] = useState('course.completed');
-  const [actionType, setActionType] = useState('SEND_AI_NUDGE');
-  const [webhookUrl, setWebhookUrl] = useState('');
+  const [analytics, setAnalytics] = useState<CourseAnalyticsSummary | null>(null);
   const [rules, setRules] = useState<AutomationRuleItem[]>([]);
+  const [loadingRules, setLoadingRules] = useState(false);
+
+  const [category, setCategory] = useState<AutomationCategory>('COURSE_PROGRESS');
+  const [trigger, setTrigger] = useState('course.completed');
+  const [actionType, setActionType] = useState('SEND_SURVEY_FEEDBACK');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [creating, setCreating] = useState(false);
+
   const [dlqJobs, setDlqJobs] = useState<DlqJobItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [retryingId, setRetryingId] = useState<string | null>(null);
-
-  const { data: coursesData } = useQuery({
-    queryKey: ['courses', 'automation-select'],
-    queryFn: () => backendApi.admin.listOrgCourses({ page: 1, limit: 50 }),
-    enabled: mode === 'rules',
-  });
-  const courses = coursesData?.items ?? [];
-
-  useEffect(() => {
-    if (!courseId && courses[0]?.id) {
-      setCourseId(courses[0].id);
-    }
-  }, [courses, courseId]);
 
   const loadDlq = useCallback(async () => {
     try {
       setDlqJobs(await backendApi.automation.listDlq());
     } catch {
-      // Non-admin roles do not access DLQ
+      setDlqJobs([]);
     }
   }, []);
 
   useEffect(() => {
-    void loadDlq();
-  }, [loadDlq]);
+    if (isDlq) {
+      void loadDlq();
+      return;
+    }
+    backendApi.admin
+      .listOrgCourses({ page: 1, limit: 50 })
+      .then((res) => {
+        setCourses(res.items);
+        if (res.items[0]) {
+          setCourseId((prev) => prev || res.items[0].id);
+        }
+      })
+      .catch(() => setCourses([]));
+  }, [isDlq, loadDlq]);
 
-  const loadRules = useCallback(async (targetCourseId: string) => {
-    if (!targetCourseId.trim()) return;
-    setLoading(true);
+  const loadCourseAutomation = useCallback(async (id: string) => {
+    if (!id) return;
+    setLoadingRules(true);
     try {
-      setRules(await backendApi.automation.listRules(targetCourseId.trim()));
+      const [ruleList, kpis] = await Promise.all([
+        backendApi.automation.listRules(id),
+        backendApi.analytics.getCourseAnalytics(id).catch(() => null),
+      ]);
+      setRules(ruleList);
+      setAnalytics(kpis);
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to load rules', 'danger');
+      toast(err instanceof ApiError ? err.message : 'Could not load course automations', 'danger');
     } finally {
-      setLoading(false);
+      setLoadingRules(false);
     }
   }, [toast]);
 
   useEffect(() => {
-    if (mode === 'rules' && courseId) {
-      void loadRules(courseId);
+    if (!isDlq && courseId) {
+      void loadCourseAutomation(courseId);
     }
-  }, [mode, courseId, loadRules]);
+  }, [isDlq, courseId, loadCourseAutomation]);
+
+  const categoryTriggers = useMemo(
+    () => AUTOMATION_TRIGGERS.filter((t) => t.category === category),
+    [category],
+  );
+  const categoryActions = useMemo(
+    () => AUTOMATION_ACTIONS.filter((a) => a.category === category),
+    [category],
+  );
+
+  const switchCategory = (next: AutomationCategory) => {
+    setCategory(next);
+    const firstTrigger = AUTOMATION_TRIGGERS.find((t) => t.category === next);
+    const firstAction = AUTOMATION_ACTIONS.find((a) => a.category === next);
+    if (firstTrigger) setTrigger(firstTrigger.value);
+    if (firstAction) setActionType(firstAction.value);
+  };
+
+  const courseProgressRules = useMemo(
+    () => rules.filter((r) => getTriggerMeta(r.trigger).category === 'COURSE_PROGRESS'),
+    [rules],
+  );
+  const inactivityRules = useMemo(
+    () => rules.filter((r) => getTriggerMeta(r.trigger).category === 'INACTIVITY_RETENTION'),
+    [rules],
+  );
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!courseId.trim()) return;
+    if (!courseId) return;
+    setCreating(true);
     try {
-      await backendApi.automation.createRule(courseId.trim(), {
+      await backendApi.automation.createRule(courseId, {
         trigger,
         actionType,
-        configJson: webhookUrl.trim() ? { url: webhookUrl.trim() } : {},
+        configJson: actionType === 'WEBHOOK' && webhookUrl.trim() ? { url: webhookUrl.trim() } : {},
       });
-      toast('Automation rule created');
-      await loadRules(courseId);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to create rule', 'danger');
-    }
-  };
-
-  const handlePreset = async (preset: (typeof SMART_PRESETS)[number]) => {
-    if (!courseId.trim()) {
-      toast('Select a course first', 'danger');
-      return;
-    }
-    try {
-      await backendApi.automation.createRule(courseId.trim(), {
-        trigger: preset.trigger,
-        actionType: preset.actionType,
-        configJson: { ...preset.configJson },
+      await loadCourseAutomation(courseId);
+      const tMeta = getTriggerMeta(trigger);
+      const aMeta = getActionMeta(actionType);
+      void modal.response({
+        tone: 'success',
+        badge: category === 'COURSE_PROGRESS' ? 'Course Progress' : 'Inactivity Retention',
+        title: 'Automation Rule Activated',
+        message: `Whenever "${tMeta.label}" occurs, the system will "${aMeta.label}".`,
+        details: [
+          { label: 'Course', value: courses.find((c) => c.id === courseId)?.title || 'Selected Course' },
+          { label: 'Trigger', value: tMeta.label },
+          { label: 'Action', value: aMeta.label },
+        ],
       });
-      toast(`Applied preset: ${preset.label}`);
-      await loadRules(courseId);
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to apply preset', 'danger');
+      void modal.response({
+        tone: 'danger',
+        title: 'Could Not Create Rule',
+        message: err instanceof ApiError ? err.message : 'Unable to create automation rule.',
+      });
+    } finally {
+      setCreating(false);
     }
   };
 
   const handleToggle = async (rule: AutomationRuleItem) => {
     try {
       await backendApi.automation.toggleRule(rule.id, !rule.isActive);
-      toast(`Rule ${!rule.isActive ? 'enabled' : 'paused'}`);
-      await loadRules(courseId);
+      await loadCourseAutomation(courseId);
+      toast(rule.isActive ? 'Automation paused' : 'Automation enabled');
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to toggle rule', 'danger');
+      void modal.response({
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err instanceof ApiError ? err.message : 'Could not update automation rule.',
+      });
     }
   };
 
-  const handleRetryDlq = async (jobId: string) => {
-    setRetryingId(jobId);
-    try {
-      const res = await backendApi.automation.retryDlq(jobId);
-      if (res.retried) {
-        toast('Dead-letter job requeued for execution');
-        await loadDlq();
-      } else {
-        toast(res.reason || 'Could not retry job', 'danger');
-      }
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed to retry job', 'danger');
-    } finally {
-      setRetryingId(null);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={mode === 'dlq' ? 'Dead-Letter Queue (DLQ) Monitor' : 'Smart Event Automation Rules'}
-        description={
-          mode === 'dlq'
-            ? 'Inspect permanently failed BullMQ background jobs and requeue them cleanly.'
-            : 'Configure event-driven triggers, AI nudges, and webhooks per course.'
-        }
-        actions={
-          mode === 'dlq' ? (
-            <Button variant="secondary" onClick={() => void loadDlq()}>
-              Refresh DLQ
-            </Button>
-          ) : undefined
-        }
-      />
-
-      {mode === 'rules' && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card className="space-y-4 p-5">
-            <h2 className="text-title-sm font-semibold">Course Automation Builder</h2>
-            <div className="space-y-1">
-              <label className="block text-caption font-medium text-fg-secondary">Select Course</label>
-              <select
-                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-body-sm text-fg"
-                value={courseId}
-                onChange={(e) => setCourseId(e.target.value)}
-              >
-                {courses.length === 0 && <option value="">No courses available</option>}
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title} ({c.status})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2 rounded-lg border border-line p-3">
-              <div className="flex items-center gap-1.5 text-caption font-semibold text-fg-secondary">
-                <Sparkles size={14} className="text-accent-blue" />
-                <span>1-Click Smart Presets</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {SMART_PRESETS.map((preset) => (
-                  <Button
-                    key={preset.label}
-                    type="button"
-                    variant="secondary"
-                    size="small"
-                    onClick={() => void handlePreset(preset)}
-                  >
-                    {preset.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <form onSubmit={(e) => void handleCreate(e)} className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TextInput
-                  label="Trigger Event"
-                  value={trigger}
-                  onChange={(e) => setTrigger(e.target.value)}
-                />
-                <TextInput
-                  label="Action Type"
-                  value={actionType}
-                  onChange={(e) => setActionType(e.target.value)}
-                />
-              </div>
-              <TextInput
-                label="Webhook URL (if WEBHOOK action)"
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://hooks.example.com/lms"
-              />
-              <Button type="submit" icon={Plus} disabled={!courseId}>
-                Create Automation Rule
-              </Button>
-            </form>
-          </Card>
-
-          <Card className="space-y-3 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-title-sm font-semibold">Active Course Rules ({rules.length})</h2>
-              <Button
-                variant="secondary"
-                size="small"
-                loading={loading}
-                onClick={() => void loadRules(courseId)}
-                disabled={!courseId}
-              >
-                Reload
-              </Button>
-            </div>
-            {rules.length === 0 ? (
-              <EmptyState
-                icon={Bot}
-                title="No rules configured for this course"
-                description="Apply a 1-click smart preset or create a custom trigger rule."
-              />
-            ) : (
-              <div className="divide-y divide-line">
-                {rules.map((r) => (
-                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div className="min-w-0">
-                      <div className="font-medium text-fg">
-                        {r.trigger} → <span className="text-accent-blue">{r.actionType}</span>
-                      </div>
-                      <div className="text-caption text-fg-secondary">
-                        Created {new Date(r.createdAt).toLocaleString()}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={r.isActive ? 'success' : 'neutral'}>
-                        {r.isActive ? 'Active' : 'Paused'}
-                      </Badge>
-                      <Button variant="secondary" size="small" onClick={() => void handleToggle(r)}>
-                        {r.isActive ? 'Pause' : 'Enable'}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
-      )}
-
-      {mode === 'dlq' && (
+  if (isDlq) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Failed Background Jobs"
+          description="Inspect background jobs that failed to complete and review their details."
+        />
         <Card className="space-y-3 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-title-sm font-semibold">
-              <AlertTriangle size={18} className="text-accent-amber" />
-              Dead-Letter Queue ({dlqJobs.length})
-            </h2>
+            <h2 className="text-title-sm font-semibold">Failed Background Jobs</h2>
+            <Button size="small" variant="secondary" onClick={() => void loadDlq()}>
+              Refresh Jobs
+            </Button>
           </div>
           {dlqJobs.length === 0 ? (
-            <EmptyState
-              icon={AlertTriangle}
-              title="Dead-letter queue is empty"
-              description="Failed BullMQ jobs exceeding max retries will appear here for inspection and retry."
-            />
+            <EmptyState icon={AlertTriangle} title="No failed jobs" description="All background tasks completed normally." />
           ) : (
             <div className="divide-y divide-line">
-              {dlqJobs.map((j) => (
-                <div key={j.id} className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center">
-                  <div className="min-w-0">
-                    <div className="font-medium text-fg">{j.name}</div>
-                    <div className="text-caption text-fg-secondary">
-                      Job ID: {j.id} · {new Date(j.timestamp).toLocaleString()}
-                    </div>
+              {dlqJobs.map((job) => (
+                <div key={job.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <div className="font-semibold text-fg">{job.name}</div>
+                    <div className="mono-id text-caption text-fg-secondary">Job ID: {job.id}</div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      icon={RotateCcw}
-                      loading={retryingId === j.id}
-                      onClick={() => void handleRetryDlq(j.id)}
-                    >
-                      Retry Job
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      icon={Eye}
-                      onClick={() =>
-                        void modal.response({
-                          tone: 'info',
-                          title: `DLQ Job: ${j.name}`,
-                          message: JSON.stringify(j.data, null, 2),
-                        })
-                      }
-                    >
-                      Inspect
-                    </Button>
-                  </div>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    icon={Eye}
+                    onClick={() =>
+                      void modal.inspect({
+                        title: job.name,
+                        subtitle: `Job ID: ${job.id}`,
+                        badge: { label: 'FAILED', tone: 'danger' },
+                        details: [{ label: 'Job ID', value: job.id }],
+                        rawPayload: JSON.stringify(job.data, null, 2),
+                      })
+                    }
+                  >
+                    Inspect Details
+                  </Button>
                 </div>
               ))}
             </div>
           )}
         </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Automation Studio"
+        description="Separate and automate Course Progress milestones and Learner Inactivity retention workflows."
+        actions={
+          <Button variant="secondary" onClick={() => void loadCourseAutomation(courseId)} loading={loadingRules}>
+            Refresh
+          </Button>
+        }
+      />
+
+      <Card className="p-5">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <Select
+            label="Select Course"
+            value={courseId}
+            onChange={(e) => setCourseId(e.target.value)}
+            options={
+              courses.length > 0
+                ? courses.map((c) => ({ value: c.id, label: `${c.title} (${c.status})` }))
+                : [{ value: '', label: 'No courses available' }]
+            }
+          />
+          <div className="flex flex-wrap gap-2">
+            <Badge tone="brand">{courseProgressRules.length} Course Progress</Badge>
+            <Badge tone="highlight">{inactivityRules.length} Inactivity</Badge>
+          </div>
+        </div>
+      </Card>
+
+      {courseId && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="p-4">
+            <div className="text-caption text-fg-secondary">Enrolled Learners</div>
+            <p className="mt-2 text-kpi tabular text-fg">{analytics?.totalEnrollments ?? 0}</p>
+            <p className="mt-0.5 text-caption text-fg-secondary">
+              {analytics?.activeLast7Days ?? 0} active last 7 days
+            </p>
+          </Card>
+          <Card className="p-4">
+            <div className="text-caption text-fg-secondary">Average Progress</div>
+            <p className="mt-2 text-kpi tabular text-fg">{analytics?.averageProgressPct ?? 0}%</p>
+            <div className="mt-2">
+              <ProgressBar value={analytics?.averageProgressPct ?? 0} />
+            </div>
+          </Card>
+          <Card className="p-4">
+            <div className="text-caption text-fg-secondary">Course Progress Rules</div>
+            <p className="mt-2 text-kpi tabular text-fg">{courseProgressRules.length}</p>
+            <p className="mt-0.5 text-caption text-fg-secondary">Completion &amp; module triggers</p>
+          </Card>
+          <Card className="p-4">
+            <div className="text-caption text-fg-secondary">Inactivity Rules</div>
+            <p className="mt-2 text-kpi tabular text-fg">{inactivityRules.length}</p>
+            <p className="mt-0.5 text-caption text-fg-secondary">Retention &amp; AI nudges</p>
+          </Card>
+        </div>
       )}
+
+      <Card className="space-y-5 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-title-lg text-fg">Create Automation Rule</h2>
+            <p className="text-caption text-fg-secondary">
+              Choose whether this rule responds to Course Progress or Learner Inactivity.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-surface p-1">
+            <button
+              type="button"
+              onClick={() => switchCategory('COURSE_PROGRESS')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-caption font-semibold transition ${
+                category === 'COURSE_PROGRESS' ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
+              }`}
+            >
+              <GraduationCap size={14} aria-hidden />
+              Course Progress
+            </button>
+            <button
+              type="button"
+              onClick={() => switchCategory('INACTIVITY_RETENTION')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-caption font-semibold transition ${
+                category === 'INACTIVITY_RETENTION' ? 'bg-canvas text-fg shadow-sm' : 'text-fg-secondary hover:text-fg'
+              }`}
+            >
+              <BellRing size={14} aria-hidden />
+              Inactivity &amp; Retention
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleCreate(e)} className="grid gap-4 md:grid-cols-2">
+          <Select
+            label="When This Happens (Trigger)"
+            value={trigger}
+            onChange={(e) => setTrigger(e.target.value)}
+            helper={getTriggerMeta(trigger).description}
+            options={categoryTriggers.map((t) => ({ value: t.value, label: t.label }))}
+          />
+          <Select
+            label="Automatically Do This (Action)"
+            value={actionType}
+            onChange={(e) => setActionType(e.target.value)}
+            helper={getActionMeta(actionType).description}
+            options={categoryActions.map((a) => ({ value: a.value, label: a.label }))}
+          />
+          {actionType === 'WEBHOOK' && (
+            <div className="md:col-span-2">
+              <TextInput
+                label="Connected App URL"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                placeholder="https://hooks.example.com/course-events"
+              />
+            </div>
+          )}
+          <div className="md:col-span-2">
+            <Button type="submit" icon={Plus} loading={creating} disabled={!courseId}>
+              Activate Automation Rule
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <GraduationCap size={18} className="text-fg-brand" aria-hidden />
+              <h2 className="text-title-lg text-fg">Course Progress Automations</h2>
+            </div>
+            <Badge tone="brand">{courseProgressRules.length}</Badge>
+          </div>
+          {courseProgressRules.length === 0 ? (
+            <EmptyState
+              icon={Bot}
+              title="No course progress rules yet"
+              description="Add a rule above to send surveys or completion notices when learners hit milestones."
+            />
+          ) : (
+            <div className="divide-y divide-line">
+              {courseProgressRules.map((r) => {
+                const tMeta = getTriggerMeta(r.trigger);
+                const aMeta = getActionMeta(r.actionType);
+                return (
+                  <div key={r.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-fg">{tMeta.label}</span>
+                        <Badge tone={r.isActive ? 'success' : 'neutral'}>
+                          {r.isActive ? 'Active' : 'Paused'}
+                        </Badge>
+                      </div>
+                      <p className="text-caption text-fg-secondary">{aMeta.label}</p>
+                    </div>
+                    <Button size="small" variant="secondary" onClick={() => void handleToggle(r)}>
+                      {r.isActive ? 'Pause' : 'Enable'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles size={18} className="text-fg-warning" aria-hidden />
+              <h2 className="text-title-lg text-fg">Inactivity &amp; Retention Automations</h2>
+            </div>
+            <Badge tone="highlight">{inactivityRules.length}</Badge>
+          </div>
+          {inactivityRules.length === 0 ? (
+            <EmptyState
+              icon={BellRing}
+              title="No inactivity rules yet"
+              description="Switch to Inactivity & Retention above to automatically nudge inactive learners."
+            />
+          ) : (
+            <div className="divide-y divide-line">
+              {inactivityRules.map((r) => {
+                const tMeta = getTriggerMeta(r.trigger);
+                const aMeta = getActionMeta(r.actionType);
+                return (
+                  <div key={r.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-fg">{tMeta.label}</span>
+                        <Badge tone={r.isActive ? 'success' : 'neutral'}>
+                          {r.isActive ? 'Active' : 'Paused'}
+                        </Badge>
+                      </div>
+                      <p className="text-caption text-fg-secondary">{aMeta.label}</p>
+                    </div>
+                    <Button size="small" variant="secondary" onClick={() => void handleToggle(r)}>
+                      {r.isActive ? 'Pause' : 'Enable'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
