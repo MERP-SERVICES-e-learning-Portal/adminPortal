@@ -55,6 +55,7 @@ export function CurriculumTab({
 
   const [editingModule, setEditingModule] = useState<{ id: string; title: string } | null>(null);
   const [savingModule, setSavingModule] = useState(false);
+  const [lessonErrors, setLessonErrors] = useState<Record<string, string>>({});
 
   const [editingLesson, setEditingLesson] = useState<{
     id: string;
@@ -248,12 +249,26 @@ export function CurriculumTab({
 
   const handleAddLesson = async (moduleId: string, existingCount: number) => {
     const draft = getDraft(moduleId);
-    if (!draft.title.trim()) return;
+    const trimmedTitle = draft.title.trim();
+    if (!trimmedTitle) {
+      setLessonErrors((prev) => ({
+        ...prev,
+        [moduleId]: 'Enter a lesson title before clicking Add Lesson.',
+      }));
+      toast('Please enter a lesson title first.', 'danger');
+      return;
+    }
+    setLessonErrors((prev) => {
+      if (!prev[moduleId]) return prev;
+      const next = { ...prev };
+      delete next[moduleId];
+      return next;
+    });
     setAddingModuleId(moduleId);
     try {
       const durationSeconds = Math.max(60, Math.round((Number(draft.minutes) || 5) * 60));
       await backendApi.courses.addLesson(moduleId, {
-        title: draft.title.trim(),
+        title: trimmedTitle,
         sortOrder: existingCount + 1,
         durationSeconds,
         isPreview: draft.isPreview,
@@ -265,6 +280,7 @@ export function CurriculumTab({
       toast('Lesson added to module');
       await onCourseUpdated();
     } catch (err) {
+      console.error('[CurriculumTab] addLesson failed:', err);
       void modal.response({
         tone: 'danger',
         title: 'Failed to Add Lesson',
@@ -560,41 +576,60 @@ export function CurriculumTab({
                     })
                   )}
 
-                  <div className="flex flex-wrap items-end gap-2.5 bg-surface/60 px-5 py-3.5">
-                    <div className="min-w-[200px] flex-1">
-                      <TextInput
-                        label=""
-                        value={draft.title}
-                        onChange={(e) => setDraft(mod.id, { title: e.target.value })}
-                        placeholder="New lesson title..."
-                      />
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleAddLesson(mod.id, mod.lessons.length);
+                    }}
+                    className="space-y-2 bg-surface/60 px-5 py-3.5"
+                  >
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <div className="min-w-[200px] flex-1">
+                        <TextInput
+                          label="Lesson Title"
+                          value={draft.title}
+                          onChange={(e) => {
+                            setDraft(mod.id, { title: e.target.value });
+                            if (lessonErrors[mod.id] && e.target.value.trim()) {
+                              setLessonErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[mod.id];
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="e.g. Intro to Distributed Queues"
+                          error={lessonErrors[mod.id]}
+                        />
+                      </div>
+                      <div className="w-24">
+                        <TextInput
+                          label="Minutes"
+                          type="number"
+                          min={1}
+                          value={draft.minutes}
+                          onChange={(e) => setDraft(mod.id, { minutes: e.target.value })}
+                          placeholder="Min"
+                        />
+                      </div>
+                      <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-caption font-medium text-fg">
+                        <input
+                          type="checkbox"
+                          checked={draft.isPreview}
+                          onChange={(e) => setDraft(mod.id, { isPreview: e.target.checked })}
+                        />
+                        Free Preview
+                      </label>
+                      <Button
+                        type="submit"
+                        size="small"
+                        icon={Plus}
+                        loading={addingModuleId === mod.id}
+                      >
+                        Add Lesson
+                      </Button>
                     </div>
-                    <div className="w-24">
-                      <TextInput
-                        label=""
-                        type="number"
-                        value={draft.minutes}
-                        onChange={(e) => setDraft(mod.id, { minutes: e.target.value })}
-                        placeholder="Min"
-                      />
-                    </div>
-                    <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-caption font-medium text-fg">
-                      <input
-                        type="checkbox"
-                        checked={draft.isPreview}
-                        onChange={(e) => setDraft(mod.id, { isPreview: e.target.checked })}
-                      />
-                      Free Preview
-                    </label>
-                    <Button
-                      size="small"
-                      icon={Plus}
-                      loading={addingModuleId === mod.id}
-                      onClick={() => void handleAddLesson(mod.id, mod.lessons.length)}
-                    >
-                      Add Lesson
-                    </Button>
-                  </div>
+                  </form>
                 </div>
               )}
             </Card>

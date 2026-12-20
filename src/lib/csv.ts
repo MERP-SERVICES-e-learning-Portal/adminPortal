@@ -5,7 +5,11 @@ export type CsvColumn<T> = {
 
 function escapeCsvCell(raw: string | number | boolean | null | undefined): string {
   if (raw === null || raw === undefined) return '';
-  const s = String(raw);
+  let s = String(raw);
+  // Prevent CSV formula injection in Excel / Google Sheets
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
